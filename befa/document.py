@@ -886,6 +886,29 @@ def _repartition(R: Redacteur, proj: Projection):
         R.tableau(["Désignation", "Montant (FCFA)"], lignes, largeur_libelle=R.largeur - 4.5, taille=9)
 
 
+def _plan_emplois_ressources(R: Redacteur, d: DossierBEFA):
+    """Plan de financement du projet (tableau emplois / ressources, etape « Plan de financement »)."""
+    from .emplois_ressources import PlanError, calculer
+
+    pf = d.plan_financement_projet
+    if pf is None or pf.vide:
+        return
+    try:
+        rp = calculer(pf, d.nom)
+    except PlanError:
+        return
+    R.sous_titre("Plan de financement du projet")
+    R.tableau(["Emplois et ressources", "Montant (FCFA)", "Part"], rp.lignes(), largeur_libelle=R.largeur - 7.0,
+              styles_colonnes=["", "pct"], taille=9)
+    if sum(1 for v in rp.groupes.values() if v) > 1:
+        R.tableau(["Structure du financement", "Montant (FCFA)", "Part"], rp.lignes_structure(),
+                  largeur_libelle=R.largeur - 7.0, styles_colonnes=["", "pct"], taille=9)
+    for texte in rp.commentaires:
+        R.paragraphe(texte)
+    if not rp.equilibre:
+        R.a_completer(rp.alertes[-1] if rp.alertes else "équilibre du plan de financement")
+
+
 def _caracteristiques(R: Redacteur, d: DossierBEFA, proj: Optional[Projection], red: Optional[Redaction]):
     p = d.projet
     lignes = [("Secteur d'activité", p.secteur + (f" — {p.sous_secteur}" if p.sous_secteur else "")),
@@ -1076,6 +1099,7 @@ def construire_plan(R: Redacteur, d: DossierBEFA, red, proj, donnees_trends, com
         _repartition(R, proj)
     else:
         R.a_completer("budget du projet (étape « Données financières »)")
+    _plan_emplois_ressources(R, d)
     R.sous_titre("Besoin de financement")
     _texte_ia(R, red, "besoin_financement", "besoin de financement")
     if proj is not None and proj.entree.prets:

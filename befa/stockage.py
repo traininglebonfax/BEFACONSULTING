@@ -146,6 +146,24 @@ def archiver_documents(ident: Optional[str], type_doc: str, fichiers: List[str],
     return version
 
 
+def archiver_livrables(ident: str, fichiers: List[tuple], meta: Dict[str, Any]) -> str:
+    """Livrables finaux importes par la direction : [(nom, octets)] -> nouvelle version « livrable »."""
+    import tempfile
+
+    _racine(ident)  # le dossier doit exister
+    tmp = tempfile.mkdtemp(prefix="befa_livrable_")
+    try:
+        chemins = []
+        for nom, octets in fichiers:
+            chemin = os.path.join(tmp, _nom_sur(nom))
+            with open(chemin, "wb") as f:
+                f.write(octets)
+            chemins.append(chemin)
+        return archiver_documents(ident, "livrable", chemins, meta)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def lister_versions(ident: str) -> List[Dict[str, Any]]:
     d = os.path.join(_racine(ident), "documents")
     if not os.path.isdir(d):

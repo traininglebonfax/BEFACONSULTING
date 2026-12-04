@@ -594,16 +594,14 @@ def test_stockage_versions_et_securite_chemins(tmp_path):
 
 
 def test_acces_protege(monkeypatch):
+    """Comptes individuels : sans session, tout est refuse (detail des roles : tests/test_befa_acces.py)."""
     from fastapi.testclient import TestClient
 
     from backend.app import app
 
+    monkeypatch.delenv("BEFA_AUTH_DESACTIVEE_TESTS", raising=False)
     c = TestClient(app)
-    assert c.get("/api/befa/referentiels").status_code == 200  # sans mot de passe configure : acces libre
-    monkeypatch.setenv("BEFA_MOT_DE_PASSE", "s3cret")
     assert c.get("/api/befa/referentiels").status_code == 401
-    assert c.get("/api/befa/referentiels", auth=("befa", "faux")).status_code == 401
-    assert c.get("/api/befa/referentiels", auth=("befa", "s3cret")).status_code == 200
     assert c.get("/api/health").status_code == 200
 
 

@@ -9,7 +9,7 @@ import base64
 from dataclasses import asdict
 from typing import List, Optional
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 
 from befa import graphiques, trends
 from befa.historique import AnalyseHistorique
@@ -170,6 +170,7 @@ def _nom_fichier(texte: str) -> str:
 
 @router.post("/generer")
 async def generer_business_plan(
+    request: Request,
     dossier: str = Form(...),
     redaction: Optional[str] = Form(None),
     fichiers_trends: List[UploadFile] = File(default=[]),
@@ -182,7 +183,10 @@ async def generer_business_plan(
     from befa.pdf import PdfError
     from befa.projection import FinanceInputError
     from befa.redaction import redaction_depuis_json
+    from backend.auth import controler_dossier, utilisateur
 
+    u = utilisateur(request)
+    controler_dossier(u, dossier_id or None, export=True)
     try:
         d = DossierBEFA.from_dict(_json.loads(dossier))
         red = redaction_depuis_json(_json.loads(redaction)) if redaction else None
@@ -210,11 +214,11 @@ async def generer_business_plan(
         raise HTTPException(status_code=422, detail=str(e))
     except PdfError as e:
         raise HTTPException(status_code=500, detail=str(e))
-    _DOCUMENTS[job] = {"pdf": res.pdf, "docx": res.docx}
+    _DOCUMENTS[job] = {"pdf": res.pdf, "docx": res.docx, "par": u["id"]}
     from befa import stockage
 
     version = stockage.archiver_documents(dossier_id or None, "business_plan", [res.pdf, res.docx],
-                                          {"pages": res.pages, "redaction_ia": red is not None})
+                                          {"pages": res.pages, "redaction_ia": red is not None, "par": u["nom"]})
     return {
         "version": version,
         "job_id": job,
@@ -227,8 +231,14 @@ async def generer_business_plan(
 
 
 @router.get("/telecharger/{job_id}/{format_}")
-def telecharger(job_id: str, format_: str):
+def telecharger(job_id: str, format_: str, request: Request):
+    from backend.auth import utilisateur
+    from befa.utilisateurs import est_direction
+
+    u = utilisateur(request)
     doc = _DOCUMENTS.get(job_id)
+    if doc and doc.get("par") != u["id"] and not est_direction(u):
+        doc = None  # document genere par un autre utilisateur
     if not doc or format_ not in ("pdf", "docx") or not _os.path.exists(doc[format_]):
         raise HTTPException(status_code=404, detail="Document introuvable ou expiré : relancez la génération.")
     types = {"pdf": "application/pdf",

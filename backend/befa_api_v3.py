@@ -3,6 +3,7 @@ Routes HTTP de l'evolution « constitution intelligente du dossier de financemen
 
   Referentiels    GET  /api/befa/referentiels                 secteurs, banques, modeles de documents
   Administration  GET/POST /api/befa/admin/{banques|modeles}  liste / ajout ou modification
+                  POST/DELETE/GET /api/befa/admin/modeles/{id}/exemple  document modele dont l'IA s'inspire
                   DELETE   /api/befa/admin/{nom}/{id}          suppression
                   POST     /api/befa/admin/{nom}/reinitialiser liste d'origine
   Entreprise      POST /api/befa/identite                     RCCM (obligatoire) + statuts -> identite
@@ -16,7 +17,14 @@ Routes HTTP de l'evolution « constitution intelligente du dossier de financemen
   Documents       POST /api/befa/documents/preparer           redaction IA d'un document de la liste
                   POST /api/befa/documents/generer            Word + PDF
   Fichiers        GET  /api/befa/fichier/{job}/{nom}          telechargement des fichiers generes
+  Plan de financement POST /api/befa/plan-financement/proposer  lignes emplois / ressources proposees
+                  POST /api/befa/plan-financement/calculer    totaux, parts, equilibre, commentaire
+                  POST /api/befa/plan-financement/generer     Word + PDF + Excel
   Dossiers        GET/PUT/DELETE /api/befa/dossiers[/{id}]    sauvegarde serveur, versions, sources
+
+Droits (backend/auth.py) : les routes de generation et de telechargement exigent le droit
+d'export sur le dossier (direction, ou analyste autorise pour ce dossier) ; l'administration
+des referentiels est reservee a la direction ; un analyste ne voit que ses dossiers.
 
 Toute route d'import accepte un champ `dossier_id` : le document source et le
 resultat de l'extraction sont alors conserves (tracabilite).
@@ -29,16 +37,19 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Body, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 
-from befa import referentiels, secteurs, stockage
+from backend.auth import controler_dossier, direction, utilisateur
+from befa import acces, referentiels, secteurs, stockage
+from befa.utilisateurs import est_direction
 from befa.extraction import ExtractionError, extraire_identite, extraire_tableau
 from befa.ia import IaError
 
 router = APIRouter(prefix="/api/befa", tags=["BEFA - constitution du dossier"])
 
 _FICHIERS: Dict[str, Dict[str, str]] = {}  # job -> {nom de fichier: chemin}
+_PROPRIETAIRES: Dict[str, str] = {}  # job -> id de l'utilisateur qui a genere les fichiers
 _SORTIES = os.path.join(tempfile.gettempdir(), "befa_documents")
 TYPES = {"pdf": "application/pdf", "zip": "application/zip",
          "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -49,10 +60,11 @@ def _erreur(e: Exception, code: int = 422):
     raise HTTPException(status_code=code, detail=str(e))
 
 
-def _publier(chemins: List[str]) -> Dict[str, str]:
-    """Rend des fichiers telechargeables : retourne {nom: url}."""
+def _publier(chemins: List[str], u: Dict[str, Any]) -> Dict[str, str]:
+    """Rend des fichiers telechargeables (par leur auteur et la direction) : retourne {nom: url}."""
     job = uuid.uuid4().hex
     _FICHIERS[job] = {os.path.basename(c): c for c in chemins if c}
+    _PROPRIETAIRES[job] = u["id"]
     return {nom: f"/api/befa/fichier/{job}/{nom}" for nom in _FICHIERS[job]}
 
 
@@ -83,8 +95,10 @@ async def _lire(f: UploadFile, max_mo: int = 30) -> bytes:
 
 
 @router.get("/fichier/{job}/{nom}")
-def fichier(job: str, nom: str):
+def fichier(job: str, nom: str, u: Dict[str, Any] = Depends(utilisateur)):
     chemin = _FICHIERS.get(job, {}).get(nom)
+    if _PROPRIETAIRES.get(job) != u["id"] and not est_direction(u):
+        chemin = None
     if not chemin or not os.path.exists(chemin):
         raise HTTPException(status_code=404, detail="Fichier introuvable ou expiré : relancez la génération.")
     ext = nom.rsplit(".", 1)[-1].lower()
@@ -102,7 +116,7 @@ def lister_referentiels():
             "modeles": referentiels.lister("modeles", actifs_seulement=True)}
 
 
-@router.get("/admin/{nom}")
+@router.get("/admin/{nom}", dependencies=[Depends(direction)])
 def admin_lister(nom: str):
     try:
         return referentiels.lister(nom)
@@ -110,7 +124,7 @@ def admin_lister(nom: str):
         _erreur(e, 404)
 
 
-@router.post("/admin/{nom}")
+@router.post("/admin/{nom}", dependencies=[Depends(direction)])
 def admin_enregistrer(nom: str, element: Dict[str, Any] = Body(...)):
     try:
         return referentiels.enregistrer(nom, element)
@@ -118,7 +132,7 @@ def admin_enregistrer(nom: str, element: Dict[str, Any] = Body(...)):
         _erreur(e)
 
 
-@router.delete("/admin/{nom}/{ident}")
+@router.delete("/admin/{nom}/{ident}", dependencies=[Depends(direction)])
 def admin_supprimer(nom: str, ident: str):
     try:
         referentiels.supprimer(nom, ident)
@@ -127,7 +141,36 @@ def admin_supprimer(nom: str, ident: str):
     return {"supprime": ident}
 
 
-@router.post("/admin/{nom}/reinitialiser")
+@router.post("/admin/modeles/{ident}/exemple")
+async def joindre_exemple(ident: str, fichier: UploadFile = File(...), u: Dict[str, Any] = Depends(direction)):
+    """Joint un document modele (Word, PDF, texte, image) a un type « Autres documents » : l'IA s'en inspire."""
+    contenu = await fichier.read()
+    try:
+        return referentiels.joindre_exemple(ident, fichier.filename or "modele", contenu, u["nom"])
+    except referentiels.ReferentielError as e:
+        _erreur(e)
+
+
+@router.delete("/admin/modeles/{ident}/exemple", dependencies=[Depends(direction)])
+def retirer_exemple(ident: str):
+    try:
+        return referentiels.retirer_exemple(ident)
+    except referentiels.ReferentielError as e:
+        _erreur(e, 404)
+
+
+@router.get("/admin/modeles/{ident}/exemple", dependencies=[Depends(direction)])
+def telecharger_exemple(ident: str):
+    try:
+        chemin = referentiels.chemin_exemple(ident)
+    except referentiels.ReferentielError as e:
+        _erreur(e, 404)
+    nom = os.path.basename(chemin)
+    return FileResponse(chemin, media_type=TYPES.get(nom.rsplit(".", 1)[-1].lower(), "application/octet-stream"),
+                        filename=nom)
+
+
+@router.post("/admin/{nom}/reinitialiser", dependencies=[Depends(direction)])
 def admin_reinitialiser(nom: str):
     try:
         return referentiels.reinitialiser(nom)
@@ -140,7 +183,8 @@ def admin_reinitialiser(nom: str):
 # ----------------------------------------------------------------------
 @router.post("/identite")
 async def importer_identite(rccm: UploadFile = File(...), statuts: Optional[UploadFile] = File(None),
-                            dossier_id: str = Form("")):
+                            dossier_id: str = Form(""), u: Dict[str, Any] = Depends(utilisateur)):
+    controler_dossier(u, dossier_id)
     fichiers = [(rccm.filename or "rccm.pdf", await _lire(rccm), "rccm")]
     if statuts is not None and statuts.filename:
         fichiers.append((statuts.filename, await _lire(statuts), "statuts"))
@@ -157,9 +201,11 @@ async def importer_identite(rccm: UploadFile = File(...), statuts: Optional[Uplo
 
 @router.post("/partenaires")
 async def importer_partenaires(fichier: UploadFile = File(...), type: str = Form("auto"),
-                               total_reference: Optional[float] = Form(None), dossier_id: str = Form("")):
+                               total_reference: Optional[float] = Form(None), dossier_id: str = Form(""),
+                               u: Dict[str, Any] = Depends(utilisateur)):
     from befa import partenaires
 
+    controler_dossier(u, dossier_id)
     contenu = await _lire(fichier, 10)
     try:
         res = partenaires.importer(fichier.filename or "partenaires.xlsx", contenu, type, total_reference)
@@ -181,8 +227,10 @@ def modele_partenaires():
 # Documents comptables
 # ----------------------------------------------------------------------
 @router.post("/liasses")
-async def importer_liasses(fichiers: List[UploadFile] = File(...), dossier_id: str = Form("")):
+async def importer_liasses(fichiers: List[UploadFile] = File(...), dossier_id: str = Form(""),
+                           u: Dict[str, Any] = Depends(utilisateur)):
     """Jusqu'a 3 liasses (PDF, Excel) lues en parallele ; exercices fusionnes (3 plus recents)."""
+    controler_dossier(u, dossier_id)
     from befa.historique import AnalyseHistorique
     from befa.liasse import convertir, fusionner, lire_liasse_fichier
 
@@ -248,7 +296,9 @@ def bilan_ouverture(corps: Dict[str, Any] = Body(...)):
 # Donnees financieres : compte d'exploitation, plan de tresorerie
 # ----------------------------------------------------------------------
 @router.post("/tableau")
-async def importer_tableau(fichier: UploadFile = File(...), nature: str = Form(...), dossier_id: str = Form("")):
+async def importer_tableau(fichier: UploadFile = File(...), nature: str = Form(...), dossier_id: str = Form(""),
+                           u: Dict[str, Any] = Depends(utilisateur)):
+    controler_dossier(u, dossier_id)
     contenu = await _lire(fichier)
     try:
         res = extraire_tableau(fichier.filename or "tableau", contenu, nature)
@@ -264,10 +314,11 @@ async def importer_tableau(fichier: UploadFile = File(...), nature: str = Form(.
 # Demandes de financement bancaires
 # ----------------------------------------------------------------------
 @router.post("/courriers/preparer")
-def preparer_courriers(corps: Dict[str, Any] = Body(...)):
-    """Corps : {dossier, banques: [id...]} -> un courrier modifiable par banque."""
+def preparer_courriers(corps: Dict[str, Any] = Body(...), u: Dict[str, Any] = Depends(utilisateur)):
+    """Corps : {dossier, banques: [id...], dossier_id} -> un courrier modifiable par banque."""
     from befa import courriers
 
+    controler_dossier(u, corps.get("dossier_id") or None, export=True)
     d, proj = _dossier(corps.get("dossier") or {})
     ids = corps.get("banques") or []
     if not ids:
@@ -285,11 +336,12 @@ def preparer_courriers(corps: Dict[str, Any] = Body(...)):
 
 
 @router.post("/courriers/generer")
-def generer_courriers(corps: Dict[str, Any] = Body(...)):
+def generer_courriers(corps: Dict[str, Any] = Body(...), u: Dict[str, Any] = Depends(utilisateur)):
     """Corps : {dossier, courriers: [...], dossier_id} -> Word + PDF par banque + ZIP."""
     from befa import courriers
     from befa.pdf import PdfError
 
+    controler_dossier(u, corps.get("dossier_id") or None, export=True)
     d, _ = _dossier(corps.get("dossier") or {})
     sortie = os.path.join(_SORTIES, uuid.uuid4().hex)
     try:
@@ -299,9 +351,9 @@ def generer_courriers(corps: Dict[str, Any] = Body(...)):
     except PdfError as e:
         _erreur(e, 500)
     tous = [x[k] for x in res["courriers"] for k in ("docx", "pdf") if x[k]] + [res["zip"]]
-    urls = _publier(tous)
+    urls = _publier(tous, u)
     version = stockage.archiver_documents(corps.get("dossier_id") or None, "courriers", tous,
-                                          {"banques": [x["banque"] for x in res["courriers"]]})
+                                          {"banques": [x["banque"] for x in res["courriers"]], "par": u["nom"]})
     return {"courriers": [{"banque": x["banque"], "docx": urls[os.path.basename(x["docx"])],
                            "pdf": urls.get(os.path.basename(x["pdf"] or ""))} for x in res["courriers"]],
             "zip": urls[os.path.basename(res["zip"])], "alertes": res["alertes"], "version": version}
@@ -311,10 +363,11 @@ def generer_courriers(corps: Dict[str, Any] = Body(...)):
 # Autres documents
 # ----------------------------------------------------------------------
 @router.post("/documents/preparer")
-def preparer_document(corps: Dict[str, Any] = Body(...)):
-    """Corps : {dossier, modele_id, precisions} -> contenu modifiable."""
+def preparer_document(corps: Dict[str, Any] = Body(...), u: Dict[str, Any] = Depends(utilisateur)):
+    """Corps : {dossier, modele_id, precisions, dossier_id} -> contenu modifiable."""
     from befa import autres_documents
 
+    controler_dossier(u, corps.get("dossier_id") or None, export=True)
     d, proj = _dossier(corps.get("dossier") or {})
     try:
         modele = referentiels.obtenir("modeles", corps.get("modele_id", ""))
@@ -327,10 +380,11 @@ def preparer_document(corps: Dict[str, Any] = Body(...)):
 
 
 @router.post("/documents/generer")
-def generer_document(corps: Dict[str, Any] = Body(...)):
+def generer_document(corps: Dict[str, Any] = Body(...), u: Dict[str, Any] = Depends(utilisateur)):
     from befa import autres_documents
     from befa.pdf import PdfError
 
+    controler_dossier(u, corps.get("dossier_id") or None, export=True)
     d, _ = _dossier(corps.get("dossier") or {})
     contenu = corps.get("contenu") or {}
     if not contenu.get("sections") and not contenu.get("tableaux"):
@@ -340,9 +394,10 @@ def generer_document(corps: Dict[str, Any] = Body(...)):
         res = autres_documents.generer(d, contenu, sortie)
     except PdfError as e:
         _erreur(e, 500)
-    urls = _publier([res["docx"], res["pdf"]])
+    urls = _publier([res["docx"], res["pdf"]], u)
     version = stockage.archiver_documents(corps.get("dossier_id") or None, contenu.get("modele_id") or "document",
-                                          [res["docx"], res["pdf"]], {"titre": contenu.get("titre", "")})
+                                          [res["docx"], res["pdf"]], {"titre": contenu.get("titre", ""),
+                                                                      "par": u["nom"]})
     return {"docx": urls[os.path.basename(res["docx"])], "pdf": urls.get(os.path.basename(res["pdf"] or "")),
             "alertes": res["alertes"], "version": version}
 
@@ -351,17 +406,20 @@ def generer_document(corps: Dict[str, Any] = Body(...)):
 # Dossiers conserves sur le serveur
 # ----------------------------------------------------------------------
 @router.get("/dossiers")
-def lister_dossiers():
-    return stockage.lister_dossiers()
+def lister_dossiers(u: Dict[str, Any] = Depends(utilisateur)):
+    return [d for d in stockage.lister_dossiers() if acces.peut_voir(u, d["id"])]
 
 
 @router.post("/dossiers")
-def creer_dossier():
-    return {"id": stockage.nouvel_id()}
+def creer_dossier(u: Dict[str, Any] = Depends(utilisateur)):
+    ident = stockage.nouvel_id()
+    acces.initialiser(ident, u)
+    return {"id": ident}
 
 
 @router.put("/dossiers/{ident}")
-def enregistrer_dossier(ident: str, etat: Dict[str, Any] = Body(...)):
+def enregistrer_dossier(ident: str, etat: Dict[str, Any] = Body(...), u: Dict[str, Any] = Depends(utilisateur)):
+    controler_dossier(u, ident)
     try:
         return stockage.enregistrer_dossier(ident, etat)
     except stockage.StockageError as e:
@@ -369,14 +427,15 @@ def enregistrer_dossier(ident: str, etat: Dict[str, Any] = Body(...)):
 
 
 @router.get("/dossiers/{ident}")
-def charger_dossier(ident: str):
+def charger_dossier(ident: str, u: Dict[str, Any] = Depends(utilisateur)):
+    controler_dossier(u, ident)
     try:
         return stockage.charger_dossier(ident)
     except stockage.StockageError as e:
         _erreur(e, 404)
 
 
-@router.delete("/dossiers/{ident}")
+@router.delete("/dossiers/{ident}", dependencies=[Depends(direction)])
 def supprimer_dossier(ident: str):
     try:
         stockage.supprimer_dossier(ident)
@@ -386,7 +445,8 @@ def supprimer_dossier(ident: str):
 
 
 @router.get("/dossiers/{ident}/versions")
-def versions(ident: str):
+def versions(ident: str, u: Dict[str, Any] = Depends(utilisateur)):
+    controler_dossier(u, ident)
     try:
         return {"versions": stockage.lister_versions(ident), "sources": stockage.lister_sources(ident)}
     except stockage.StockageError as e:
@@ -394,10 +454,81 @@ def versions(ident: str):
 
 
 @router.get("/dossiers/{ident}/versions/{version}/{nom}")
-def telecharger_version(ident: str, version: str, nom: str):
+def telecharger_version(ident: str, version: str, nom: str, u: Dict[str, Any] = Depends(utilisateur)):
+    controler_dossier(u, ident, export=True)
     try:
         chemin = stockage.chemin_document(ident, version, nom)
     except stockage.StockageError as e:
         _erreur(e, 404)
     return FileResponse(chemin, media_type=TYPES.get(nom.rsplit(".", 1)[-1].lower(), "application/octet-stream"),
                         filename=nom)
+
+
+# ----------------------------------------------------------------------
+# Plan de financement du projet (emplois / ressources)
+# ----------------------------------------------------------------------
+def _projection_entree(corps_projection):
+    from befa.projection import FinanceInputError, ProjectionInput, calculer_projection
+
+    if not corps_projection:
+        return None, None
+    try:
+        entree = ProjectionInput.from_dict(corps_projection)
+    except (TypeError, KeyError, ValueError):
+        return None, None
+    try:
+        return entree, calculer_projection(ProjectionInput.from_dict(corps_projection))
+    except (FinanceInputError, TypeError, ValueError):
+        return entree, None  # saisie incomplete : la proposition se limite aux montants saisis
+
+
+@router.post("/plan-financement/proposer")
+def proposer_plan(corps: Dict[str, Any] = Body(...)):
+    """Corps : {projection} -> lignes emplois / ressources proposees depuis les donnees financieres."""
+    from befa import emplois_ressources as ER
+
+    entree, proj = _projection_entree(corps.get("projection"))
+    return ER.proposer(entree, proj).vers_dict()
+
+
+@router.post("/plan-financement/calculer")
+def calculer_plan(corps: Dict[str, Any] = Body(...)):
+    """Corps : {plan: {emplois, ressources}, nom} -> totaux, parts, equilibre, commentaire, alertes."""
+    from befa import emplois_ressources as ER
+
+    try:
+        return ER.calculer(ER.PlanEmploisRessources.from_dict(corps.get("plan")), corps.get("nom") or "Le promoteur").vers_json()
+    except ER.PlanError as e:
+        _erreur(e)
+
+
+@router.post("/plan-financement/generer")
+def generer_plan(corps: Dict[str, Any] = Body(...), u: Dict[str, Any] = Depends(utilisateur)):
+    """Corps : {dossier, dossier_id} -> Word + PDF + Excel du plan de financement du projet."""
+    from befa import autres_documents, emplois_ressources as ER
+    from befa.pdf import PdfError, docx_vers_pdf
+
+    controler_dossier(u, corps.get("dossier_id") or None, export=True)
+    d, _ = _dossier(corps.get("dossier") or {})
+    if d.plan_financement_projet is None or d.plan_financement_projet.vide:
+        raise HTTPException(status_code=422, detail="Plan de financement vide : renseignez les emplois et les ressources.")
+    try:
+        r = ER.calculer(d.plan_financement_projet, d.nom)
+    except ER.PlanError as e:
+        _erreur(e)
+    sortie = os.path.join(_SORTIES, uuid.uuid4().hex)
+    res = autres_documents.generer(d, ER.contenu_document(r, d.nom), sortie, pdf=False)
+    alertes = list(res["alertes"]) + r.alertes
+    try:
+        pdf = docx_vers_pdf(res["docx"], sortie)
+    except PdfError as e:
+        pdf = None
+        alertes.append(f"PDF non produit ({e}) : le Word et l'Excel sont disponibles.")
+    xlsx = ER.classeur(r, f"Plan de financement du projet — {d.nom}", os.path.join(sortie, ER.nom_fichier(d.nom) + ".xlsx"))
+    fichiers = [res["docx"], pdf, xlsx]
+    urls = _publier(fichiers, u)
+    version = stockage.archiver_documents(corps.get("dossier_id") or None, "plan_financement", [f for f in fichiers if f],
+                                          {"titre": "Plan de financement du projet", "par": u["nom"],
+                                           "total": r.total_emplois})
+    return {"docx": urls[os.path.basename(res["docx"])], "pdf": urls.get(os.path.basename(pdf or "")),
+            "xlsx": urls[os.path.basename(xlsx)], "alertes": alertes, "version": version}

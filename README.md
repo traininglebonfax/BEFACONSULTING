@@ -22,6 +22,21 @@ ANTHROPIC_API_KEY=sk-ant-...
 
 Le backend le charge automatiquement au demarrage (`python-dotenv`). Modele par defaut : `claude-opus-5` (surchargeable via `ANTHROPIC_MODEL`).
 
+## Comptes utilisateurs et droits
+
+Chaque personne se connecte avec son propre compte (page `/connexion.html`). Trois rôles :
+
+| Rôle | Peut |
+|---|---|
+| Analyste | constituer les dossiers (saisie, imports) ; ne voit que ses dossiers et ceux qui lui sont assignés ; **aucune génération ni export**, sauf autorisation donnée pour un dossier précis |
+| Directeur des opérations | générer et exporter tous les documents, importer les livrables, voir le tableau de bord, saisir honoraires et encaissements, assigner les analystes et autoriser leurs exports, créer les comptes Analyste |
+| Direction générale | tout ce qui précède, et seule à créer ou modifier les comptes Directeur des opérations et Direction générale |
+
+Premier démarrage : la page de connexion propose de créer le compte Direction générale (une seule fois).
+On peut aussi le créer depuis `.env` : `BEFA_DG_IDENTIFIANT`, `BEFA_DG_MOT_DE_PASSE` (et `BEFA_DG_NOM`).
+Gestion des comptes, accès aux dossiers, honoraires et tableau de bord : bouton **Administration**.
+En production, servir l'application en HTTPS (proxy inverse) et sauvegarder le dossier `donnees/`.
+
 ## Installation
 
 ```bash

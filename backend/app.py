@@ -15,13 +15,14 @@ import tempfile
 import uuid
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from typing import List, Optional
 
+from backend.auth import direction
 from engine.ai_text import AiTextError, generate_narrative_texts, suggest_variable_costs
 from engine.generator import attach_ai_comments, attach_cost_suggestion_comments, generate_workbook
 from engine.models import ChargeFixe, Investissement, ProjetInput, ProjetInputError, Produit
@@ -206,7 +207,7 @@ def _generate_and_recalc(payload: ProjetIn) -> tuple:
     return job_id, out_path, projet, ai_texts, ai_warning, cost_suggestions
 
 
-@app.post("/api/preview")
+@app.post("/api/preview", dependencies=[Depends(direction)])
 def preview(payload: ProjetIn):
     job_id, out_path, projet, ai_texts, ai_warning, cost_suggestions = _generate_and_recalc(payload)
 
@@ -228,7 +229,7 @@ def preview(payload: ProjetIn):
     }
 
 
-@app.post("/api/generate")
+@app.post("/api/generate", dependencies=[Depends(direction)])
 def generate(payload: ProjetIn):
     """Conserve pour compatibilite (Lot 2) : genere et telecharge directement,
     sans passer par l'apercu. Inclut aussi les textes IA (Lot 4) en commentaires."""
@@ -244,7 +245,7 @@ def generate(payload: ProjetIn):
     )
 
 
-@app.get("/api/download/{job_id}")
+@app.get("/api/download/{job_id}", dependencies=[Depends(direction)])
 def download(job_id: str):
     job = _JOBS.get(job_id)
     if not job or not os.path.exists(job["path"]):
@@ -263,10 +264,13 @@ def health():
 
 
 # Phase 2 : Business Plan au format BEFA Consulting
+from backend.auth import router as router_utilisateurs, router_auth  # noqa: E402
 from backend.befa_api import router as befa_router  # noqa: E402
 from backend.befa_api_v3 import router as befa_router_v3  # noqa: E402
 from backend.securite import installer as installer_securite  # noqa: E402
 
+app.include_router(router_auth)
+app.include_router(router_utilisateurs)
 app.include_router(befa_router)
 app.include_router(befa_router_v3)
 installer_securite(app)

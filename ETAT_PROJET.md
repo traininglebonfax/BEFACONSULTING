@@ -1,5 +1,53 @@
 # Etat du projet — a reprendre ici
 
+## PHASE 4 (04/12/2026) : retours des testeurs — roles / droits d'acces + plan de financement — FAIT, tests verts
+Demande : plan de financement + interface administrateur (vues, droits). Decisions utilisateur du 04/12 :
+plan = tableau EMPLOIS / RESSOURCES du projet ; l'analyste ne voit que ses dossiers + ceux assignes ;
+le DO saisit par dossier honoraires (= chiffre d'affaires du tableau de bord) + montant encaisse.
+
+Roles (`befa/utilisateurs.py`, `befa/acces.py`, `backend/auth.py`) :
+- Analyste : saisie et imports ; NE genere / n'exporte rien (BP, courriers, autres documents, plan,
+  telechargement des versions, export .json) sauf autorisation d'export donnee POUR UN DOSSIER par DO ou DG.
+- Directeur des operations : generation + export, livrables (`POST /dossiers/{id}/livrables`), tableau de bord,
+  honoraires / encaisse par dossier, assignation des analystes et autorisations d'export, cree les comptes ANALYSTE.
+- Direction generale : idem + seule a creer / modifier les comptes DO et DG. Il reste toujours un DG actif.
+- Comptes individuels (PBKDF2, `donnees/utilisateurs.json`), session = cookie HttpOnly signe (`donnees/.cle_session`),
+  invalidee si compte desactive / role ou mot de passe change ; 5 echecs de connexion en 5 min -> 429.
+- Premier compte DG : depuis .env (BEFA_DG_IDENTIFIANT / BEFA_DG_MOT_DE_PASSE, ou ancien BEFA_UTILISATEUR /
+  BEFA_MOT_DE_PASSE) sinon formulaire « premier compte » de `web/connexion.html` (une seule fois).
+- Droits par dossier : `donnees/dossiers/<id>/acces.json` (proprietaire, analystes, export, honoraires, encaisse).
+  Dossiers anterieurs (sans acces.json) : visibles de la direction seulement, qui peut les assigner.
+- Controles COTE SERVEUR sur toutes les routes (404 si dossier non visible, 403 si export non autorise) ;
+  fichiers generes telechargeables par leur auteur et la direction ; ancien outil Excel reserve a la direction.
+- `web/admin.html` reecrit : onglets Tableau de bord (CA, encaisse, dossiers, documents generes par type, par
+  membre, detail par dossier, filtre annee), Dossiers et acces, Utilisateurs, Banques, Modeles.
+  `web/index.html` : utilisateur + deconnexion, boutons de generation masques (carte « reservé ») sans droit,
+  carte Livrables (direction), lien `/?dossier=<id>` (bouton « Ouvrir » de l'administration),
+  stockage local par utilisateur (`befa_dossier_v1_<id>`).
+- Tests : `tests/conftest.py` DESACTIVE l'authentification pour les tests historiques (BEFA_AUTH_DESACTIVEE_TESTS=1,
+  a ne JAMAIS definir en production) ; `tests/test_befa_acces.py` (21 tests) la reactive.
+
+Plan de financement (`befa/emplois_ressources.py`) : nouvelle etape 7 « Plan de financement » du formulaire.
+Proposition depuis les donnees financieres (investissements, BFR annee 1, apports, prets hors spot), lignes
+modifiables (categories : investissements, frais d'etablissement, BFR, autres / apport, comptes courants,
+subventions, emprunt, credit-bail, autres). Totaux, parts, structure (fonds propres / endettement / subventions),
+ecart et commentaire calcules par le programme ; desequilibre signale, jamais corrige. Repris dans le BP
+(3e partie, apres le budget) ; generation autonome Word + PDF + Excel (formules) : routes
+`/api/befa/plan-financement/{proposer,calculer,generer}`. Exemple COREAL : 8 emplois, 3 ressources, equilibre.
+
+Document modele par type « Autres documents » (demande du 04/12) : Administration -> Modeles -> Modifier ->
+« Document modele pour l'IA » (Word, PDF meme scanne, texte, image ; 20 Mo ; un fichier par type, stocke dans
+`donnees/modeles_exemples/<id>/`, routes `POST/GET/DELETE /api/befa/admin/modeles/{id}/exemple`, direction seulement).
+`autres_documents.preparer` joint le fichier (via `extraction.blocs_document`) avec la consigne : imiter structure,
+clauses et style, ne reprendre AUCUNE donnee du modele ; resultat `inspire_de` (badge dans le formulaire).
+Modifier le type conserve le modele ; supprimer le type supprime le fichier ; « Retablir la liste d'origine » perd
+le lien (fichiers orphelins sans effet). Tests : 3 de plus (130 verts).
+
+Verifie : 127 tests verts (13 echecs = LibreOffice absent du poste, outil Excel phase 1, inchanges) ; scenario HTTP
+reel (DG -> DO -> analyste, refus puis autorisation d'export, plan genere, tableau de bord).
+NON verifie : rendu des pages dans un navigateur (aucun navigateur pilotable dans la session du 04/12) -> a tester.
+
+
 ## PHASE 3 (19/11/2026) : constitution intelligente du dossier de financement — FAIT, tests verts
 Cahier des charges colle par l'utilisateur le 19/11 (profils StartUP / PME-ETI-GE, extraction documentaire,
 plan O'IVOIRE, courriers bancaires, autres documents). Cles internes INCHANGEES (`nouveau_projet` = StartUP,

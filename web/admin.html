@@ -6,48 +6,264 @@
 <title>Administration BEFA</title>
 <link rel="icon" href="/assets/branding/logo_befa.png">
 <style>
-:root{--orange:#F27F24;--orange-fonce:#B85A12;--orange-pale:#FDF0E4;--encre:#1F2328;--encre-2:#5B6168;--ligne:#E3E1E2;--fond:#F6F5F4;--carte:#fff;--rouge:#B42318;--vert:#2E7D32;--ambre:#8A5A00;--ambre-pale:#FFF4E0}
+:root{--orange:#F27F24;--orange-fonce:#B85A12;--orange-pale:#FDF0E4;--orange-piste:#FBE2CC;--encre:#1F2328;--encre-2:#5B6168;--ligne:#E3E1E2;--fond:#F6F5F4;--carte:#fff;--rouge:#B42318;--rouge-pale:#FDECEA;--vert:#2E7D32;--vert-pale:#E8F5E9;--ambre:#8A5A00;--ambre-pale:#FFF4E0;--bleu:#1F4E79;--bleu-pale:#EEF3F8}
 *{box-sizing:border-box}
 body{margin:0;font-family:"Segoe UI",Arial,sans-serif;color:var(--encre);background:var(--fond);font-size:14px}
 header{display:flex;align-items:center;gap:16px;padding:10px 20px;background:var(--carte);border-bottom:3px solid var(--orange);flex-wrap:wrap}
 header img{height:38px} header h1{font-size:17px;margin:0}
-header a{margin-left:auto}
-main{max-width:1300px;margin:0 auto;padding:20px}
-.onglets{display:flex;gap:6px;margin-bottom:12px}
+header .droite{margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.utilisateur{font-size:12.5px;color:var(--encre-2)} .utilisateur strong{color:var(--encre)}
+main{max-width:1350px;margin:0 auto;padding:20px}
+.onglets{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
 .onglets button{font:inherit;border:1px solid var(--ligne);background:#fff;border-radius:8px 8px 0 0;padding:8px 16px;cursor:pointer}
 .onglets button.actif{background:var(--orange-pale);border-color:var(--orange);color:var(--orange-fonce);font-weight:600}
 .carte{background:var(--carte);border:1px solid var(--ligne);border-radius:10px;padding:18px 20px;margin-bottom:16px}
-.btn{font:inherit;border:1px solid #CFCBCC;background:#fff;border-radius:8px;padding:7px 13px;cursor:pointer;text-decoration:none;color:var(--encre);display:inline-block}
+h2{font-size:17px;margin:0 0 6px} h3{font-size:14.5px;margin:16px 0 8px;color:var(--orange-fonce)}
+p.aide{color:var(--encre-2);margin:0 0 12px}
+.btn{font:inherit;border:1px solid #CFCBCC;background:#fff;border-radius:8px;padding:7px 13px;cursor:pointer;text-decoration:none;color:var(--encre);display:inline-block;white-space:nowrap}
+.btn:hover{border-color:var(--orange)}
 .btn.principal{background:var(--orange);border-color:var(--orange);color:#fff;font-weight:600}
+.btn.petit{padding:4px 9px;font-size:12.5px}
 .btn.danger{color:var(--rouge)}
 table{width:100%;border-collapse:collapse;font-size:13px}
-th{text-align:left;color:var(--encre-2);font-size:12px;border-bottom:1px solid var(--ligne);padding:6px}
+th{text-align:left;color:var(--encre-2);font-size:12px;border-bottom:1px solid var(--ligne);padding:6px;font-weight:600}
 td{border-bottom:1px solid var(--ligne);padding:6px;vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 tr.inactif td{opacity:.5}
-.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px 14px}
+tr.edition td{background:#FCFCFB}
+.defile{overflow-x:auto}
+.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px 14px}
 .champ{display:flex;flex-direction:column;gap:3px}.champ.large{grid-column:1/-1}
 label{font-size:12.5px;color:var(--encre-2);font-weight:600}
-input,select,textarea{font:inherit;padding:7px 9px;border:1px solid #CFCBCC;border-radius:7px;width:100%}
+input,select,textarea{font:inherit;padding:7px 9px;border:1px solid #CFCBCC;border-radius:7px;width:100%;background:#fff}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--orange);border-color:var(--orange)}
 textarea{min-height:90px}
-.case{flex-direction:row;align-items:center;gap:8px}.case input{width:auto}
-.badge{font-size:11px;padding:1px 7px;border-radius:20px;background:var(--ambre-pale);color:var(--ambre);border:1px solid #F2D28B}
-.msg{margin:8px 0;padding:8px 12px;border-radius:8px;background:#E8F5E9;color:var(--vert)}
-.msg.err{background:#FDECEA;color:var(--rouge)}
-@media (max-width:700px){main{padding:12px}}
+.case{flex-direction:row;align-items:center;gap:8px;font-weight:400;color:var(--encre);display:flex}.case input{width:auto}
+.badge{font-size:11px;padding:1px 7px;border-radius:20px;background:var(--fond);color:var(--encre-2);border:1px solid var(--ligne);white-space:nowrap}
+.badge.att{background:var(--ambre-pale);color:var(--ambre);border-color:#F2D28B}
+.badge.ok{background:var(--vert-pale);color:var(--vert);border-color:#B9DDBB}
+.badge.role-direction_generale{background:var(--orange-pale);color:var(--orange-fonce);border-color:#F6C9A3}
+.badge.role-directeur_operations{background:var(--bleu-pale);color:var(--bleu);border-color:#BCD3EA}
+.msg{margin:8px 0;padding:8px 12px;border-radius:8px;background:var(--vert-pale);color:var(--vert)}
+.msg.err{background:var(--rouge-pale);color:var(--rouge)}
+.cache{display:none}
+/* Tableau de bord : une figure principale, une rangee d'indicateurs, une jauge, une liste de barres */
+.kpi{display:grid;grid-template-columns:minmax(260px,1.4fr) repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.tuile{background:var(--carte);border:1px solid var(--ligne);border-radius:10px;padding:14px 16px}
+.tuile .lib{font-size:12.5px;color:var(--encre-2)}
+.tuile .val{font-size:26px;font-weight:600;margin-top:4px;line-height:1.15}
+.tuile .sous{font-size:12px;color:var(--encre-2);margin-top:4px}
+.tuile.hero{border-top:3px solid var(--orange)}
+.tuile.hero .val{font-size:48px;letter-spacing:-.5px}
+.jauge{height:10px;border-radius:5px;background:var(--orange-piste);overflow:hidden;margin-top:8px}
+.jauge span{display:block;height:100%;background:var(--orange);border-radius:5px}
+.barres{display:grid;grid-template-columns:minmax(140px,max-content) 1fr auto;gap:8px 12px;align-items:center}
+.barres .piste{height:8px;border-radius:4px;background:var(--orange-piste)}
+.barres .piste span{display:block;height:100%;border-radius:4px;background:var(--orange);min-width:2px}
+.barres .v{font-variant-numeric:tabular-nums;text-align:right;font-size:13px}
+.deux{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.acces-analystes{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 16px;margin:6px 0 10px}
+.acces-analystes .a{border:1px solid var(--ligne);border-radius:8px;padding:8px 10px;background:#fff}
+.acces-analystes .a strong{display:block;margin-bottom:4px}
+@media (max-width:800px){main{padding:12px}.deux{grid-template-columns:1fr}.kpi{grid-template-columns:1fr 1fr}.tuile.hero{grid-column:1/-1}}
 </style>
 </head>
 <body>
-<header><img src="/assets/branding/logo_befa.png" alt="BEFA Consulting"><h1>Administration — référentiels BEFA</h1><a class="btn" href="/">← Retour au générateur</a></header>
+<header><img src="/assets/branding/logo_befa.png" alt="BEFA Consulting"><h1>Administration</h1>
+  <div class="droite"><span class="utilisateur" id="utilisateur"></span><a class="btn" href="/">← Générateur</a><button class="btn petit" id="deconnexion">Déconnexion</button></div></header>
 <main>
-  <div class="onglets"><button data-ref="banques" class="actif">Banques et établissements financiers</button><button data-ref="modeles">Modèles « Autres documents »</button></div>
+  <div class="onglets" id="onglets"></div>
   <div id="msg"></div>
-  <div class="carte" id="formulaire"></div>
-  <div class="carte"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><input type="search" id="filtre" placeholder="Rechercher…" style="max-width:300px"><span style="margin-left:auto"></span><button class="btn danger" id="reinit">Rétablir la liste d'origine</button></div><div id="liste"></div></div>
+  <div id="vue"></div>
 </main>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fcfa = v => v == null ? "—" : Math.round(v).toLocaleString("fr-FR") + " FCFA";
+const nb = v => Math.round(v || 0).toLocaleString("fr-FR");
+function compact(v) {
+  const a = Math.abs(v || 0);
+  if (a >= 1e9) return (v / 1e9).toLocaleString("fr-FR", {maximumFractionDigits: 2}) + " Md";
+  if (a >= 1e6) return (v / 1e6).toLocaleString("fr-FR", {maximumFractionDigits: 1}) + " M";
+  return nb(v);
+}
+const date = s => (s || "").slice(0, 16).replace("T", " ");
+const PROFILS = {nouveau_projet: "StartUP", entreprise_existante: "PME ; ETI, GE", "non précisé": "Non précisé"};
+let MOI = null, ONGLET = "tableau";
+
+async function api(url, o = {}) {
+  const r = await fetch(url, o);
+  if (r.status === 401) { location.href = "/connexion.html?suite=/admin.html"; throw new Error("Session expirée."); }
+  let c = null; try { c = await r.json(); } catch (_) {}
+  if (!r.ok) throw new Error((c && c.detail) || `Erreur ${r.status}`);
+  return c;
+}
+const envoyer = (url, methode, corps) => api(url, {method: methode, headers: {"Content-Type": "application/json"}, body: JSON.stringify(corps)});
+function message(t, err = false) { $("#msg").innerHTML = `<div class="msg ${err ? "err" : ""}">${esc(t)}</div>`; clearTimeout(message.m); message.m = setTimeout(() => { $("#msg").innerHTML = ""; }, 6000); }
+
+const ONGLETS = [["tableau", "Tableau de bord"], ["dossiers", "Dossiers et accès"], ["utilisateurs", "Utilisateurs"], ["banques", "Banques"], ["modeles", "Modèles de documents"]];
+function rendreOnglets() {
+  $("#onglets").innerHTML = ONGLETS.map(([k, l]) => `<button data-onglet="${k}" class="${k === ONGLET ? "actif" : ""}">${esc(l)}</button>`).join("");
+}
+async function afficher() {
+  rendreOnglets(); location.hash = ONGLET;
+  $("#vue").innerHTML = `<div class="carte"><p class="aide">Chargement…</p></div>`;
+  try {
+    if (ONGLET === "tableau") await vueTableau();
+    else if (ONGLET === "dossiers") await vueDossiers();
+    else if (ONGLET === "utilisateurs") await vueUtilisateurs();
+    else await vueReferentiel(ONGLET);
+  } catch (e) { $("#vue").innerHTML = `<div class="carte"><div class="msg err">${esc(e.message)}</div></div>`; }
+}
+
+// ======================================================================
+// Tableau de bord
+// ======================================================================
+let ANNEE = "";
+async function vueTableau() {
+  const t = await api(`/api/befa/tableau-de-bord?annee=${encodeURIComponent(ANNEE)}`);
+  const i = t.indicateurs, tauxEnc = i.chiffre_affaires ? i.encaisse / i.chiffre_affaires : null;
+  const totalDocs = t.par_type.reduce((s, x) => s + x[1], 0), maxType = Math.max(1, ...t.par_type.map(x => x[1]));
+  const maxAna = Math.max(1, ...t.par_analyste.map(x => x[1]));
+  $("#vue").innerHTML = `
+  <div class="carte" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 18px">
+    <label for="annee" style="margin:0">Période</label>
+    <select id="annee" style="width:auto"><option value="">Toutes les années</option>${t.annees.map(a => `<option value="${esc(a)}" ${a === ANNEE ? "selected" : ""}>Dossiers créés en ${esc(a)}</option>`).join("")}</select>
+    <span class="aide" style="margin:0">Chiffre d'affaires = honoraires saisis par dossier (onglet « Dossiers et accès »).</span>
+  </div>
+  <div class="kpi">
+    <div class="tuile hero"><div class="lib">Chiffre d'affaires (honoraires facturés)</div><div class="val" title="${esc(fcfa(i.chiffre_affaires))}">${compact(i.chiffre_affaires)} <span style="font-size:18px;font-weight:400">FCFA</span></div>
+      <div class="sous">Encaissé ${esc(fcfa(i.encaisse))} — reste ${esc(fcfa(i.reste_a_encaisser))}</div>
+      <div class="jauge" role="meter" aria-label="Part encaissée" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${tauxEnc == null ? 0 : Math.round(tauxEnc * 100)}"><span style="width:${tauxEnc == null ? 0 : Math.min(100, tauxEnc * 100)}%"></span></div>
+      <div class="sous">${tauxEnc == null ? "Aucun honoraire saisi" : Math.round(tauxEnc * 100) + " % encaissé"}${i.dossiers_sans_honoraires ? ` · <span class="badge att">${i.dossiers_sans_honoraires} dossier(s) sans honoraires</span>` : ""}</div></div>
+    <div class="tuile"><div class="lib">Business (dossiers)</div><div class="val">${nb(i.dossiers)}</div><div class="sous">${Object.entries(t.par_profil).map(([k, v]) => `${esc(PROFILS[k] || k)} : ${v}`).join(" · ") || "—"}</div></div>
+    <div class="tuile"><div class="lib">Dossiers générés</div><div class="val">${nb(i.dossiers_generes)}</div><div class="sous">au moins un document produit</div></div>
+    <div class="tuile"><div class="lib">Documents générés</div><div class="val">${nb(i.documents_generes)}</div><div class="sous">toutes générations confondues</div></div>
+    <div class="tuile"><div class="lib">Livrables importés</div><div class="val">${nb(i.livrables)}</div><div class="sous">par la direction</div></div>
+  </div>
+  <div class="deux">
+    <div class="carte"><h2>Documents générés par type</h2>
+      ${t.par_type.length ? `<div class="barres">${t.par_type.map(([l, v]) => `<span>${esc(l)}</span><div class="piste" title="${esc(l)} : ${v} (${Math.round(v / totalDocs * 100)} %)"><span style="width:${v / maxType * 100}%"></span></div><span class="v">${v}</span>`).join("")}</div>` : `<p class="aide">Aucun document généré sur la période.</p>`}</div>
+    <div class="carte"><h2>Dossiers par membre de l'équipe</h2><p class="aide">Créateur du dossier et analystes assignés.</p>
+      ${t.par_analyste.length ? `<div class="barres">${t.par_analyste.map(([l, v]) => `<span>${esc(l)}</span><div class="piste" title="${esc(l)} : ${v}"><span style="width:${v / maxAna * 100}%"></span></div><span class="v">${v}</span>`).join("")}</div>` : `<p class="aide">Aucun dossier assigné.</p>`}</div>
+  </div>
+  <div class="carte"><h2>Détail par dossier</h2>
+    <div class="defile"><table><thead><tr><th>Dossier</th><th>Profil</th><th>Créé le</th><th>Équipe</th><th class="n">Documents</th><th>Dernière génération</th><th class="n">Honoraires</th><th class="n">Encaissé</th><th class="n">Reste</th></tr></thead><tbody>
+    ${t.dossiers.map(d => `<tr><td><strong>${esc(d.nom)}</strong>${d.projet && d.projet !== d.nom ? `<br><span class="aide">${esc(d.projet)}</span>` : ""}</td><td>${esc(PROFILS[d.variante] || "")}</td><td>${esc(date(d.cree_le).slice(0, 10))}</td>
+      <td>${esc(d.proprietaire || "—")}${d.analystes.length ? `<br><span class="aide">+ ${d.analystes.map(a => esc(a.nom)).join(", ")}</span>` : ""}</td><td class="n">${d.documents_generes}${d.livrables ? ` <span class="badge ok">${d.livrables} livr.</span>` : ""}</td><td>${esc(date(d.derniere_generation))}</td>
+      <td class="n">${d.honoraires == null ? `<span class="badge att">à saisir</span>` : nb(d.honoraires)}</td><td class="n">${d.encaisse == null ? "—" : nb(d.encaisse)}</td><td class="n">${d.reste == null ? "—" : nb(d.reste)}</td></tr>`).join("") || `<tr><td colspan="9" class="aide">Aucun dossier.</td></tr>`}
+    </tbody>${t.dossiers.length ? `<tfoot><tr><th colspan="6">Total</th><th class="n">${nb(i.chiffre_affaires)}</th><th class="n">${nb(i.encaisse)}</th><th class="n">${nb(i.reste_a_encaisser)}</th></tr></tfoot>` : ""}</table></div></div>`;
+  $("#annee").onchange = e => { ANNEE = e.target.value; afficher(); };
+}
+
+// ======================================================================
+// Dossiers et acces : assignation des analystes, autorisation d'export, honoraires
+// ======================================================================
+let DOSSIERS = [], ANALYSTES = [], EDITE = null;
+async function vueDossiers() {
+  const [t, u] = await Promise.all([api("/api/befa/tableau-de-bord"), api("/api/befa/utilisateurs")]);
+  DOSSIERS = t.dossiers; ANALYSTES = u.utilisateurs.filter(x => x.role === "analyste" && x.actif);
+  rendreDossiers();
+}
+function rendreDossiers() {
+  const f = (($("#filtre-dossiers") || {}).value || "").toLowerCase();
+  const liste = DOSSIERS.filter(d => (d.nom + " " + d.projet + " " + d.proprietaire).toLowerCase().includes(f));
+  const garderFiltre = $("#filtre-dossiers") ? $("#filtre-dossiers").value : "";
+  $("#vue").innerHTML = `<div class="carte"><h2>Dossiers et accès</h2>
+  <p class="aide">Pour chaque dossier : les analystes qui y ont accès, ceux qui sont <strong>autorisés à générer et exporter</strong> ses documents (par défaut, un analyste ne peut pas exporter), et les honoraires facturés au client avec le montant encaissé (base du chiffre d'affaires du tableau de bord).</p>
+  <input type="search" id="filtre-dossiers" placeholder="Rechercher un dossier…" style="max-width:320px;margin-bottom:10px" value="${esc(garderFiltre)}">
+  <div class="defile"><table><thead><tr><th>Dossier</th><th>Créé par</th><th>Analystes assignés</th><th class="n">Honoraires</th><th class="n">Encaissé</th><th></th></tr></thead><tbody>
+  ${liste.map(d => `<tr><td><strong>${esc(d.nom)}</strong><br><span class="aide">${esc(PROFILS[d.variante] || "")} · ${d.documents_generes} document(s)</span></td><td>${esc(d.proprietaire || "—")}</td>
+    <td>${d.analystes.map(a => `${esc(a.nom)} ${a.export ? '<span class="badge ok">export autorisé</span>' : '<span class="badge">sans export</span>'}`).join("<br>") || '<span class="aide">—</span>'}</td>
+    <td class="n">${d.honoraires == null ? '<span class="badge att">à saisir</span>' : nb(d.honoraires)}</td><td class="n">${d.encaisse == null ? "—" : nb(d.encaisse)}</td>
+    <td style="white-space:nowrap"><button class="btn petit" data-gerer="${esc(d.id)}">${EDITE === d.id ? "Fermer" : "Gérer"}</button> <a class="btn petit" href="/?dossier=${encodeURIComponent(d.id)}" target="_blank" rel="noopener">Ouvrir</a></td></tr>
+    ${EDITE === d.id ? `<tr class="edition"><td colspan="6">${editeurDossier(d)}</td></tr>` : ""}`).join("") || `<tr><td colspan="6" class="aide">Aucun dossier enregistré.</td></tr>`}
+  </tbody></table></div></div>`;
+  const champ = $("#filtre-dossiers"); champ.oninput = () => { const pos = champ.selectionStart; rendreDossiers(); const c = $("#filtre-dossiers"); c.focus(); c.setSelectionRange(pos, pos); };
+}
+function editeurDossier(d) {
+  const assignes = new Set(d.analystes.map(a => a.id)), exports = new Set(d.analystes.filter(a => a.export).map(a => a.id));
+  return `<div class="deux"><div><h3 style="margin-top:4px">Accès des analystes</h3>
+    ${ANALYSTES.length ? `<div class="acces-analystes">${ANALYSTES.map(a => `<div class="a"><strong>${esc(a.nom)}</strong>
+      <label class="case"><input type="checkbox" data-acces="${esc(a.id)}" ${assignes.has(a.id) ? "checked" : ""}> Accès au dossier</label>
+      <label class="case"><input type="checkbox" data-export="${esc(a.id)}" ${exports.has(a.id) ? "checked" : ""}> Peut générer et exporter</label></div>`).join("")}</div>
+      <p class="aide">Le créateur du dossier (${esc(d.proprietaire || "—")}) y a toujours accès.</p><button class="btn principal" onclick="enregistrerAcces('${esc(d.id)}')">Enregistrer les accès</button>`
+    : `<p class="aide">Aucun compte Analyste actif : créez-en dans l'onglet « Utilisateurs ».</p>`}</div>
+    <div><h3 style="margin-top:4px">Honoraires du dossier</h3><div class="grille">
+      <div class="champ"><label for="hon">Honoraires facturés (FCFA)</label><input id="hon" inputmode="decimal" value="${d.honoraires ?? ""}"></div>
+      <div class="champ"><label for="enc">Montant encaissé (FCFA)</label><input id="enc" inputmode="decimal" value="${d.encaisse ?? ""}"></div></div>
+      <p style="margin-top:10px"><button class="btn principal" onclick="enregistrerFinances('${esc(d.id)}')">Enregistrer les montants</button></p></div></div>`;
+}
+async function enregistrerAcces(id) {
+  const analystes = [...document.querySelectorAll("[data-acces]")].filter(x => x.checked).map(x => x.dataset.acces);
+  const exp = [...document.querySelectorAll("[data-export]")].filter(x => x.checked).map(x => x.dataset.export);
+  try { await envoyer(`/api/befa/dossiers/${id}/acces`, "PUT", {analystes, export: exp}); message("Accès enregistrés."); await vueDossiers(); }
+  catch (e) { message(e.message, true); }
+}
+async function enregistrerFinances(id) {
+  try { await envoyer(`/api/befa/dossiers/${id}/finances`, "PUT", {honoraires: $("#hon").value, encaisse: $("#enc").value}); message("Montants enregistrés."); await vueDossiers(); }
+  catch (e) { message(e.message, true); }
+}
+
+// ======================================================================
+// Utilisateurs : la DG gere tous les comptes ; le DO gere les analystes
+// ======================================================================
+let COMPTES = null, EDITE_U = null;
+async function vueUtilisateurs() {
+  COMPTES = await api("/api/befa/utilisateurs");
+  rendreUtilisateurs();
+}
+function rendreUtilisateurs() {
+  const c = COMPTES, roles = c.roles, attribuables = c.roles_attribuables;
+  const opts = (sel, liste) => liste.map(r => `<option value="${r}" ${r === sel ? "selected" : ""}>${esc(roles[r])}</option>`).join("");
+  $("#vue").innerHTML = `<div class="carte"><h2>Créer un compte</h2>
+  <p class="aide">${MOI.role === "direction_generale" ? "En tant que Direction générale, vous créez tous les comptes : Directeur des opérations, Direction générale et Analystes." : "En tant que Directeur des opérations, vous créez et gérez les comptes Analyste. Les comptes de direction sont gérés par la Direction générale."}</p>
+  <div class="grille"><div class="champ"><label for="n-nom">Nom et prénoms</label><input id="n-nom"></div>
+    <div class="champ"><label for="n-id">Identifiant de connexion</label><input id="n-id" autocomplete="off" placeholder="ex. k.kouassi"></div>
+    <div class="champ"><label for="n-role">Rôle</label><select id="n-role">${opts("analyste", attribuables)}</select></div>
+    <div class="champ"><label for="n-mdp">Mot de passe provisoire (8 caractères min.)</label><input id="n-mdp" type="text" autocomplete="off"></div></div>
+  <p style="margin-top:10px"><button class="btn principal" id="creer">Créer le compte</button></p></div>
+  <div class="carte"><h2>Comptes</h2><div class="defile"><table><thead><tr><th>Nom</th><th>Identifiant</th><th>Rôle</th><th>État</th><th>Dernière connexion</th><th></th></tr></thead><tbody>
+  ${c.utilisateurs.map(u => {
+    const gerable = attribuables.includes(u.role) && u.id !== MOI.id;
+    return `<tr class="${u.actif ? "" : "inactif"}"><td><strong>${esc(u.nom)}</strong>${u.id === MOI.id ? ' <span class="badge">vous</span>' : ""}</td><td>${esc(u.identifiant)}</td>
+      <td><span class="badge role-${esc(u.role)}">${esc(u.libelle_role)}</span></td><td>${u.actif ? "Actif" : "Désactivé"}</td><td>${esc(date(u.derniere_connexion)) || "—"}</td>
+      <td style="white-space:nowrap">${gerable ? `<button class="btn petit" data-editu="${esc(u.id)}">${EDITE_U === u.id ? "Fermer" : "Modifier"}</button>` : ""}</td></tr>
+      ${EDITE_U === u.id ? `<tr class="edition"><td colspan="6"><div class="grille">
+        <div class="champ"><label for="e-nom">Nom</label><input id="e-nom" value="${esc(u.nom)}"></div>
+        <div class="champ"><label for="e-role">Rôle</label><select id="e-role">${opts(u.role, attribuables)}</select></div>
+        <div class="champ"><label for="e-mdp">Nouveau mot de passe (laisser vide pour ne pas changer)</label><input id="e-mdp" type="text" autocomplete="off"></div>
+        <div class="champ"><label>&nbsp;</label><label class="case"><input type="checkbox" id="e-actif" ${u.actif ? "checked" : ""}> Compte actif</label></div></div>
+        <p style="margin-top:10px"><button class="btn principal" onclick="modifierCompte('${esc(u.id)}')">Enregistrer</button> <span class="aide">Désactiver un compte ou changer son rôle ou son mot de passe le déconnecte immédiatement.</span></p></td></tr>` : ""}`;
+  }).join("")}</tbody></table></div></div>
+  <div class="carte"><h2>Mon mot de passe</h2><div class="grille">
+    <div class="champ"><label for="m-ancien">Mot de passe actuel</label><input id="m-ancien" type="password" autocomplete="current-password"></div>
+    <div class="champ"><label for="m-nouveau">Nouveau mot de passe</label><input id="m-nouveau" type="password" autocomplete="new-password"></div></div>
+    <p style="margin-top:10px"><button class="btn" id="changer-mdp">Changer mon mot de passe</button></p></div>`;
+  $("#creer").onclick = creerCompte;
+  $("#changer-mdp").onclick = async () => {
+    try { await envoyer("/api/auth/mot-de-passe", "POST", {ancien: $("#m-ancien").value, nouveau: $("#m-nouveau").value}); location.href = "/connexion.html?suite=/admin.html"; }
+    catch (e) { message(e.message, true); }
+  };
+}
+async function creerCompte() {
+  try {
+    const u = await envoyer("/api/befa/utilisateurs", "POST", {nom: $("#n-nom").value, identifiant: $("#n-id").value, role: $("#n-role").value, mot_de_passe: $("#n-mdp").value});
+    message(`Compte créé : ${u.nom} (${u.libelle_role}). Communiquez-lui son identifiant « ${u.identifiant} » et son mot de passe provisoire.`);
+    await vueUtilisateurs();
+  } catch (e) { message(e.message, true); }
+}
+async function modifierCompte(id) {
+  const corps = {nom: $("#e-nom").value, role: $("#e-role").value, actif: $("#e-actif").checked};
+  if ($("#e-mdp").value) corps.mot_de_passe = $("#e-mdp").value;
+  try { await envoyer(`/api/befa/utilisateurs/${id}`, "PUT", corps); EDITE_U = null; message("Compte modifié."); await vueUtilisateurs(); }
+  catch (e) { message(e.message, true); }
+}
+
+// ======================================================================
+// Referentiels : banques et modeles « Autres documents »
+// ======================================================================
 const CHAMPS = {
   banques: [["denomination", "Dénomination officielle *"], ["sigle", "Sigle"], ["type", "Type", "select", ["Banque", "Établissement de microfinance", "Établissement financier", "Fonds d'investissement", "Fonds de garantie"]],
     ["titre_destinataire", "Formule d'adresse (ex. Monsieur le Directeur Général)"], ["destinataire", "Nom du directeur général ou du responsable d'agence"],
@@ -58,48 +274,106 @@ const CHAMPS = {
     ["juridique", "Document juridique (mention « projet à faire valider »)", "bool"], ["actif", "Proposé dans la liste", "bool"]],
 };
 let REF = "banques", LISTE = [], EDITION = null;
-async function api(url, o = {}) { const r = await fetch(url, o); let c = null; try { c = await r.json(); } catch (_) {} if (!r.ok) throw new Error((c && c.detail) || `Erreur ${r.status}`); return c; }
-function message(t, err = false) { $("#msg").innerHTML = `<div class="msg ${err ? "err" : ""}">${esc(t)}</div>`; setTimeout(() => { $("#msg").innerHTML = ""; }, 5000); }
-async function charger() { LISTE = await api(`/api/befa/admin/${REF}`); rendre(); }
+async function vueReferentiel(nom) {
+  REF = nom; EDITION = null; LISTE = await api(`/api/befa/admin/${REF}`);
+  $("#vue").innerHTML = `<div class="carte" id="formulaire"></div>
+  <div class="carte"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><input type="search" id="filtre" placeholder="Rechercher…" style="max-width:300px"><span style="margin-left:auto"></span><button class="btn danger" id="reinit">Rétablir la liste d'origine</button></div><div id="liste" class="defile"></div></div>`;
+  $("#filtre").oninput = rendreListe;
+  $("#reinit").onclick = async () => { if (window.confirm("Rétablir la liste d'origine ? Les ajouts et modifications seront perdus.")) { await api(`/api/befa/admin/${REF}/reinitialiser`, {method: "POST"}); message("Liste d'origine rétablie."); await vueReferentiel(REF); } };
+  rendreListe();
+}
 function formulaire() {
   const x = EDITION || {actif: true};
-  $("#formulaire").innerHTML = `<h3 style="margin-top:0">${EDITION && EDITION.id ? "Modifier : " + esc(EDITION.denomination || EDITION.titre) : REF === "banques" ? "Ajouter une banque" : "Ajouter un modèle de document"}</h3>
+  $("#formulaire").innerHTML = `<h2>${EDITION && EDITION.id ? "Modifier : " + esc(EDITION.denomination || EDITION.titre) : REF === "banques" ? "Ajouter une banque" : "Ajouter un modèle de document"}</h2>
   <div class="grille">${CHAMPS[REF].map(([k, l, t, opts]) => {
-    if (t === "bool") return `<div class="champ case"><input type="checkbox" id="c-${k}" ${x[k] ? "checked" : ""}><label for="c-${k}">${esc(l)}</label></div>`;
+    if (t === "bool") return `<div class="champ"><label class="case"><input type="checkbox" id="c-${k}" ${x[k] ? "checked" : ""}> ${esc(l)}</label></div>`;
     if (t === "select") return `<div class="champ"><label for="c-${k}">${esc(l)}</label><select id="c-${k}">${opts.map(o => `<option value="${esc(o)}" ${String(x[k] ?? "") === o ? "selected" : ""}>${esc(o || "— aucun —")}</option>`).join("")}</select></div>`;
     if (t === "textarea") return `<div class="champ large"><label for="c-${k}">${esc(l)}</label><textarea id="c-${k}">${esc(x[k] || "")}</textarea></div>`;
     return `<div class="champ"><label for="c-${k}">${esc(l)}</label><input id="c-${k}" value="${esc(x[k] || "")}"></div>`;
   }).join("")}</div>
-  <p><button class="btn principal" id="enregistrer">Enregistrer</button> ${EDITION ? `<button class="btn" id="annuler">Annuler</button>` : ""}</p>`;
-  $("#enregistrer").onclick = enregistrer;
+  <p><button class="btn principal" id="enregistrer">Enregistrer</button> ${EDITION ? `<button class="btn" id="annuler">Annuler</button>` : ""}</p>
+  ${REF === "modeles" ? blocExemple(EDITION) : ""}`;
+  $("#enregistrer").onclick = enregistrerRef;
   if ($("#annuler")) $("#annuler").onclick = () => { EDITION = null; formulaire(); };
+  if ($("#joindre-exemple")) $("#joindre-exemple").onclick = joindreExemple;
+  if ($("#retirer-exemple")) $("#retirer-exemple").onclick = retirerExemple;
 }
-async function enregistrer() {
+// Document modele joint au type : l'IA s'inspire de sa structure, de ses clauses et de son style
+function blocExemple(m) {
+  const ex = m && m.exemple;
+  return `<div style="border-top:1px solid var(--ligne);margin-top:14px;padding-top:12px">
+  <h3 style="margin-top:0">Document modèle pour l'IA <span class="badge">facultatif</span></h3>
+  <p class="aide">Joignez un exemple réel de ce type de document (Word, PDF, texte ou image). À chaque génération, l'IA reprend sa structure (sections, articles), ses clauses types et son style, sans recopier les noms, montants ou dates de l'exemple : seules les informations du dossier client sont utilisées.</p>
+  ${!m || !m.id ? `<p class="aide"><em>Enregistrez d'abord ce type de document, puis cliquez sur « Modifier » pour joindre un modèle.</em></p>` : `
+  ${ex ? `<p>Modèle actuel : <a href="/api/befa/admin/modeles/${encodeURIComponent(m.id)}/exemple">${esc(ex.fichier)}</a> <span class="aide">(${Math.max(1, Math.round(ex.taille / 1024))} Ko, importé le ${esc(date(ex.importe_le))}${ex.par ? " par " + esc(ex.par) : ""})</span>
+    <button class="btn petit danger" id="retirer-exemple">Retirer</button></p>` : `<p class="aide">Aucun modèle joint : l'IA rédige à partir de la seule consigne.</p>`}
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="file" id="f-exemple" accept=".docx,.pdf,.txt,image/png,image/jpeg" style="width:auto">
+    <button class="btn" id="joindre-exemple">${ex ? "Remplacer le modèle" : "Joindre le modèle"}</button></div><div id="exemple-etat"></div>`}</div>`;
+}
+async function joindreExemple() {
+  const f = $("#f-exemple").files[0]; if (!f) { message("Choisissez un fichier.", true); return; }
+  $("#exemple-etat").innerHTML = `<p class="aide">Contrôle du fichier…</p>`;
+  try {
+    const fd = new FormData(); fd.append("fichier", f);
+    const m = await api(`/api/befa/admin/modeles/${encodeURIComponent(EDITION.id)}/exemple`, {method: "POST", body: fd});
+    message("Document modèle joint : l'IA s'en inspirera pour ce type de document.");
+    LISTE = LISTE.map(x => x.id === m.id ? m : x); EDITION = m; rendreListe();
+  } catch (e) { $("#exemple-etat").innerHTML = ""; message(e.message, true); }
+}
+async function retirerExemple() {
+  if (!window.confirm("Retirer le document modèle de ce type ?")) return;
+  try {
+    const m = await api(`/api/befa/admin/modeles/${encodeURIComponent(EDITION.id)}/exemple`, {method: "DELETE"});
+    message("Document modèle retiré."); LISTE = LISTE.map(x => x.id === m.id ? m : x); EDITION = m; rendreListe();
+  } catch (e) { message(e.message, true); }
+}
+async function enregistrerRef() {
   const el = {...(EDITION || {})};
   for (const [k, , t] of CHAMPS[REF]) el[k] = t === "bool" ? $(`#c-${k}`).checked : $(`#c-${k}`).value.trim();
-  if (REF === "modeles") el.juridique = !!el.juridique;
-  try { await api(`/api/befa/admin/${REF}`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(el)}); EDITION = null; message("Enregistré."); await charger(); }
+  try { await envoyer(`/api/befa/admin/${REF}`, "POST", el); message("Enregistré."); await vueReferentiel(REF); }
   catch (e) { message(e.message, true); }
 }
-function rendre() {
+function rendreListe() {
   formulaire();
   const f = ($("#filtre").value || "").toLowerCase();
   const l = LISTE.filter(x => JSON.stringify(x).toLowerCase().includes(f));
   $("#liste").innerHTML = REF === "banques"
-    ? `<table><thead><tr><th>Dénomination</th><th>Type</th><th>Destinataire</th><th>Adresse</th><th>Contact</th><th></th></tr></thead><tbody>${l.map(b => `<tr class="${b.actif ? "" : "inactif"}"><td><strong>${esc(b.denomination)}</strong>${b.sigle ? ` (${esc(b.sigle)})` : ""} ${b.a_verifier ? '<span class="badge">à vérifier</span>' : ""}</td><td>${esc(b.type)}</td><td>${esc(b.titre_destinataire)}<br>${esc(b.destinataire)}</td><td>${esc(b.agence)} ${esc(b.adresse_agence || b.adresse)} ${esc(b.boite_postale)} ${esc(b.ville)}</td><td>${esc(b.telephone)}<br>${esc(b.email)}</td><td style="white-space:nowrap"><button class="btn" data-edit="${esc(b.id)}">Modifier</button> <button class="btn danger" data-sup="${esc(b.id)}">Supprimer</button></td></tr>`).join("")}</tbody></table>`
-    : `<table><thead><tr><th>Catégorie</th><th>Titre</th><th>Contenu attendu</th><th></th></tr></thead><tbody>${l.map(m => `<tr class="${m.actif ? "" : "inactif"}"><td>${esc(m.categorie)}</td><td><strong>${esc(m.titre)}</strong>${m.juridique ? ' <span class="badge">juridique</span>' : ""}${m.calcul ? ` <span class="badge">${esc(m.calcul)}</span>` : ""}</td><td>${esc(m.consigne)}</td><td style="white-space:nowrap"><button class="btn" data-edit="${esc(m.id)}">Modifier</button> <button class="btn danger" data-sup="${esc(m.id)}">Supprimer</button></td></tr>`).join("")}</tbody></table>`;
+    ? `<table><thead><tr><th>Dénomination</th><th>Type</th><th>Destinataire</th><th>Adresse</th><th>Contact</th><th></th></tr></thead><tbody>${l.map(b => `<tr class="${b.actif ? "" : "inactif"}"><td><strong>${esc(b.denomination)}</strong>${b.sigle ? ` (${esc(b.sigle)})` : ""} ${b.a_verifier ? '<span class="badge att">à vérifier</span>' : ""}</td><td>${esc(b.type)}</td><td>${esc(b.titre_destinataire)}<br>${esc(b.destinataire)}</td><td>${esc(b.agence)} ${esc(b.adresse_agence || b.adresse)} ${esc(b.boite_postale)} ${esc(b.ville)}</td><td>${esc(b.telephone)}<br>${esc(b.email)}</td><td style="white-space:nowrap"><button class="btn petit" data-edit="${esc(b.id)}">Modifier</button> <button class="btn petit danger" data-sup="${esc(b.id)}">Supprimer</button></td></tr>`).join("")}</tbody></table>`
+    : `<table><thead><tr><th>Catégorie</th><th>Titre</th><th>Contenu attendu</th><th></th></tr></thead><tbody>${l.map(m => `<tr class="${m.actif ? "" : "inactif"}"><td>${esc(m.categorie)}</td><td><strong>${esc(m.titre)}</strong>${m.juridique ? ' <span class="badge att">juridique</span>' : ""}${m.calcul ? ` <span class="badge">${esc(m.calcul)}</span>` : ""}${m.exemple ? ` <span class="badge ok" title="${esc(m.exemple.fichier)}">modèle joint</span>` : ""}</td><td>${esc(m.consigne)}</td><td style="white-space:nowrap"><button class="btn petit" data-edit="${esc(m.id)}">Modifier</button> <button class="btn petit danger" data-sup="${esc(m.id)}">Supprimer</button></td></tr>`).join("")}</tbody></table>`;
 }
+
+// ======================================================================
+// Evenements
+// ======================================================================
 document.addEventListener("click", async e => {
-  const o = e.target.closest(".onglets button");
-  if (o) { document.querySelectorAll(".onglets button").forEach(b => b.classList.toggle("actif", b === o)); REF = o.dataset.ref; EDITION = null; await charger(); return; }
+  const o = e.target.closest("[data-onglet]");
+  if (o) { ONGLET = o.dataset.onglet; EDITE = EDITE_U = null; await afficher(); return; }
+  const g = e.target.closest("[data-gerer]");
+  if (g) { EDITE = EDITE === g.dataset.gerer ? null : g.dataset.gerer; rendreDossiers(); return; }
+  const eu = e.target.closest("[data-editu]");
+  if (eu) { EDITE_U = EDITE_U === eu.dataset.editu ? null : eu.dataset.editu; rendreUtilisateurs(); return; }
   const ed = e.target.closest("[data-edit]");
   if (ed) { EDITION = LISTE.find(x => x.id === ed.dataset.edit); formulaire(); window.scrollTo(0, 0); return; }
   const sup = e.target.closest("[data-sup]");
-  if (sup && window.confirm("Supprimer cet élément ?")) { try { await api(`/api/befa/admin/${REF}/${encodeURIComponent(sup.dataset.sup)}`, {method: "DELETE"}); message("Supprimé."); await charger(); } catch (err) { message(err.message, true); } }
+  if (sup && window.confirm("Supprimer cet élément ?")) { try { await api(`/api/befa/admin/${REF}/${encodeURIComponent(sup.dataset.sup)}`, {method: "DELETE"}); message("Supprimé."); await vueReferentiel(REF); } catch (err) { message(err.message, true); } }
 });
-$("#filtre").addEventListener("input", rendre);
-$("#reinit").addEventListener("click", async () => { if (window.confirm("Rétablir la liste d'origine ? Les ajouts et modifications seront perdus.")) { await api(`/api/befa/admin/${REF}/reinitialiser`, {method: "POST"}); message("Liste d'origine rétablie."); await charger(); } });
-charger().catch(e => message(e.message, true));
+document.addEventListener("change", e => {
+  // autoriser l'export suppose l'acces au dossier ; retirer l'acces retire l'export
+  if (e.target.dataset.export && e.target.checked) { const a = document.querySelector(`[data-acces="${e.target.dataset.export}"]`); if (a) a.checked = true; }
+  if (e.target.dataset.acces && !e.target.checked) { const x = document.querySelector(`[data-export="${e.target.dataset.acces}"]`); if (x) x.checked = false; }
+});
+$("#deconnexion").onclick = async () => { try { await fetch("/api/auth/deconnexion", {method: "POST"}); } finally { location.href = "/connexion.html"; } };
+
+(async function init() {
+  try { MOI = await api("/api/auth/moi"); } catch (_) { return; }
+  $("#utilisateur").innerHTML = `<strong>${esc(MOI.nom)}</strong> — ${esc(MOI.libelle_role)}`;
+  if (!MOI.direction) {
+    $("#vue").innerHTML = `<div class="carte"><h2>Accès réservé</h2><p class="aide">L'administration (tableau de bord, accès aux dossiers, comptes, référentiels) est réservée au Directeur des opérations et à la Direction générale.</p><a class="btn principal" href="/">Retour au générateur</a></div>`;
+    return;
+  }
+  const h = location.hash.slice(1); if (ONGLETS.some(([k]) => k === h)) ONGLET = h;
+  afficher();
+})();
 </script>
 </body>
 </html>

@@ -105,6 +105,11 @@ img.vignette{max-height:90px;max-width:220px;border:1px solid var(--ligne);borde
 .courrier{border:1px solid var(--ligne);border-radius:8px;padding:12px;margin-bottom:12px;background:#FCFCFB}
 .case{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--encre);font-weight:400}
 .case input{width:auto}
+.utilisateur{font-size:12.5px;color:var(--encre-2);border-left:1px solid var(--ligne);padding-left:10px}
+.utilisateur strong{color:var(--encre)}
+table.apercu td.part{color:var(--encre-2)}
+.verrou{display:flex;gap:12px;align-items:flex-start}
+.verrou .icone{font-size:22px;line-height:1}
 @media (max-width:900px){
   .app{grid-template-columns:1fr;padding:12px}
   nav.etapes{position:static;display:flex;overflow-x:auto;gap:4px}
@@ -128,9 +133,11 @@ img.vignette{max-height:90px;max-width:220px;border:1px solid var(--ligne);borde
     </select>
     <select id="dossiers-serveur" class="btn" aria-label="Dossiers enregistrés"><option value="">Dossiers enregistrés…</option></select>
     <button class="btn" id="ouvrir">Ouvrir (.json)</button>
-    <button class="btn" id="enregistrer">Exporter (.json)</button>
+    <button class="btn cache" id="enregistrer">Exporter (.json)</button>
     <button class="btn" id="nouveau">Nouveau dossier</button>
-    <a class="btn" href="/admin.html" target="_blank" rel="noopener">Administration</a>
+    <a class="btn cache" id="lien-admin" href="/admin.html" target="_blank" rel="noopener">Administration</a>
+    <span class="utilisateur" id="utilisateur"></span>
+    <button class="btn petit" id="deconnexion">Déconnexion</button>
     <input type="file" id="fichier-dossier" accept=".json,application/json" class="cache">
   </div>
 </header>
@@ -148,8 +155,12 @@ img.vignette{max-height:90px;max-width:220px;border:1px solid var(--ligne);borde
 // (elles sont conservees dans la sauvegarde du dossier).
 // Profils : "nouveau_projet" = STARTUP ; "entreprise_existante" = PME, ETI, GE.
 // ======================================================================
-const CLE_STOCKAGE = "befa_dossier_v1";
+// Stockage local propre a chaque utilisateur (deux comptes sur le meme poste ne partagent pas leur dossier en cours)
+const cleStockage = () => "befa_dossier_v1_" + (MOI ? MOI.id : "");
 let D, RED = null, UI = {etape: 0};
+// MOI = utilisateur connecte ; DROITS = droits sur le dossier en cours (l'analyste n'exporte que si on l'y autorise)
+let MOI = null, DROITS = {voir: true, exporter: false, direction: false};
+const peutExporter = () => !!(MOI && (MOI.direction || DROITS.exporter));
 let TRENDS_RES = null, LIASSE_RES = null, PROJ_RES = null, OUVERTURE_RES = null;
 let REF = {secteurs: [], banques: [], modeles: []};
 const PROFILS = {nouveau_projet: "StartUP", entreprise_existante: "PME ; ETI, GE"};
@@ -173,6 +184,7 @@ function dossierVide() {
     _trends_csv: [], _liasse_validee: false, _identite: null, _identite_validee: false, _partenaires: null,
     _ouverture: {stocks_initiaux: 0, creances_initiales: 0, dettes_initiales: 0},
     _courriers: [], _banques_choisies: [], _document: null, _id: "",
+    plan_financement_projet: {emplois: [], ressources: []},
   };
 }
 function projectionVide() {
@@ -206,6 +218,7 @@ function serie(v, longueur, defaut = 0) {
 function pourServeur(obj = D) { return JSON.parse(JSON.stringify(obj, (k, v) => k.startsWith("_") ? undefined : v)); }
 async function api(url, options = {}) {
   const r = await fetch(url, options);
+  if (r.status === 401) { location.href = "/connexion.html?suite=/"; throw new Error("Session expirée : reconnexion…"); }
   let corps = null; try { corps = await r.json(); } catch (_) {}
   if (!r.ok) throw new Error((corps && corps.detail) || `Erreur ${r.status}`);
   return corps;
@@ -229,12 +242,12 @@ function listeAlertes(titre, alertes, classe = "att") {
 // 1) navigateur (localStorage, peut etre plein ou indisponible) ; 2) serveur (sauvegarde automatique, versions).
 let minuteurServeur = null;
 function sauver() {
-  try { localStorage.setItem(CLE_STOCKAGE, JSON.stringify({D, RED, UI})); } catch (_) { /* stockage plein ou indisponible : le serveur prend le relais */ }
+  try { localStorage.setItem(cleStockage(), JSON.stringify({D, RED, UI})); } catch (_) { /* stockage plein ou indisponible : le serveur prend le relais */ }
   clearTimeout(minuteurServeur);
   minuteurServeur = setTimeout(sauverServeur, 1500);
 }
 async function idDossier() {
-  if (!D._id) { try { D._id = (await api("/api/befa/dossiers", {method: "POST"})).id; setTimeout(listerDossiersServeur, 3000); } catch (_) { return ""; } }
+  if (!D._id) { try { D._id = (await api("/api/befa/dossiers", {method: "POST"})).id; setTimeout(listerDossiersServeur, 3000); majDroits(); } catch (_) { return ""; } }
   return D._id;
 }
 async function sauverServeur() {
@@ -246,7 +259,7 @@ async function sauverServeur() {
   } catch (e) { $("#etat-serveur").textContent = "⚠ Sauvegarde serveur impossible"; }
 }
 function charger() {
-  try { const s = JSON.parse(localStorage.getItem(CLE_STOCKAGE) || "null"); if (s && s.D) { D = s.D; RED = s.RED; UI = s.UI || {etape: 0}; return; } } catch (_) {}
+  try { const s = JSON.parse(localStorage.getItem(cleStockage()) || "null"); if (s && s.D) { D = s.D; RED = s.RED; UI = s.UI || {etape: 0}; return; } } catch (_) {}
   D = dossierVide();
 }
 function normaliser() {
@@ -256,6 +269,7 @@ function normaliser() {
   D.projet = Object.assign(vide.projet, D.projet);
   D.identite_visuelle = Object.assign(vide.identite_visuelle, D.identite_visuelle || {});
   D._ouverture = Object.assign(vide._ouverture, D._ouverture || {});
+  if (!D.plan_financement_projet) D.plan_financement_projet = vide.plan_financement_projet;
   if (D.variante === "startup") D.variante = "nouveau_projet";
   if (D.variante === "pme_eti_ge") D.variante = "entreprise_existante";
   D.projection = Object.assign(projectionVide(), D.projection || {});
@@ -342,6 +356,7 @@ const ETAPES = [
   {titre: "Documents comptables", rendu: etapeLiasse, ok: () => startup() ? !!(D.bilan_ouverture && D.bilan_ouverture_valide) || !!D.bilan_n : !!(D.bilan_n && D._liasse_validee)},
   {titre: "Google Trends", rendu: etapeTrends, ok: () => (D.trends_faits || []).length > 0},
   {titre: "Données financières", rendu: etapeFinances, ok: () => PROJ_RES && !PROJ_RES.erreurs.length},
+  {titre: "Plan de financement", rendu: etapePlan, ok: planEquilibre},
   {titre: "Rédaction IA", rendu: etapeRedaction, ok: () => !!RED},
   {titre: "Génération des documents", rendu: etapeGeneration, ok: () => false},
 ];
@@ -353,7 +368,9 @@ function afficher() {
   majNav();
   $("#contenu").innerHTML = ETAPES[UI.etape].rendu() + navigation();
   if (UI.etape === 5) previsualiser(0);
+  if (UI.etape === 6) calculerPlan(0);
   if (UI.etape === 3) setTimeout(majTotauxBilan, 0);
+  $("#enregistrer").classList.toggle("cache", !peutExporter());
 }
 $("#nav").addEventListener("click", e => { const b = e.target.closest("[data-etape]"); if (b) { UI.etape = +b.dataset.etape; sauver(); afficher(); window.scrollTo(0, 0); } });
 function navigation() {
@@ -364,6 +381,7 @@ function navigation() {
 function aller(i) { UI.etape = i; sauver(); afficher(); window.scrollTo(0, 0); }
 function apresSaisie(el) {
   if (UI.etape === 5) previsualiser(600);
+  if (UI.etape === 6) calculerPlan(500);
   if (UI.etape === 3 && el.dataset.p.match(/^(bilan|cr)_/)) majTotauxBilan();
 }
 
@@ -868,11 +886,94 @@ function rendreApercu() {
   return `<h2>Aperçu des états prévisionnels <span class="badge calc">calculé par le programme</span></h2>
   <p><span class="badge">Investissements : ${fr(s.cout_investissements)} FCFA</span> <span class="badge">Apports : ${fr(s.apports)} FCFA</span> <span class="badge">Prêts : ${fr(s.prets)} FCFA</span></p>
   <h3>Compte d'exploitation prévisionnel</h3>${tableauApercu(r.annees, r.compte)}<p class="aide">${r.commentaires.compte_exploitation.map(esc).join(" ")}</p>
-  <h3>Plan de financement</h3>${tableauApercu(r.plan.colonnes, r.plan.lignes)}<p class="aide">${r.commentaires.plan_financement.map(esc).join(" ")}</p>
+  <h3>Plan de financement pluriannuel (flux de trésorerie)</h3>${tableauApercu(r.plan.colonnes, r.plan.lignes)}<p class="aide">${r.commentaires.plan_financement.map(esc).join(" ")}</p>
   <h3>Couverture de la dette</h3>${tableauApercu(r.annees, r.couverture)}<p class="aide">${r.commentaires.couverture_dette.map(esc).join(" ")}</p>`;
 }
 
-// ---------------------------------------------------------------- 7. redaction
+// ---------------------------------------------------------------- 7. plan de financement (emplois / ressources)
+const CAT_EMPLOIS = [["investissement", "Investissements"], ["frais_etablissement", "Frais d'établissement"], ["bfr", "BFR de démarrage"], ["autre", "Autres besoins"]];
+const NAT_RESSOURCES = [["apport", "Apport en capital / fonds propres"], ["compte_courant", "Comptes courants d'associés"], ["subvention", "Subventions"], ["emprunt", "Emprunt bancaire"], ["credit_bail", "Crédit-bail"], ["autre", "Autres ressources"]];
+let PLAN_RES = null;
+const somme = l => (l || []).reduce((s, x) => s + (+x.montant || 0), 0);
+function planEquilibre() {
+  const p = D.plan_financement_projet; if (!p) return false;
+  const e = somme(p.emplois), r = somme(p.ressources);
+  return e > 0 && Math.abs(e - r) <= 1;
+}
+function etapePlan() {
+  const p = D.plan_financement_projet, vide = !p.emplois.length && !p.ressources.length;
+  return `<div class="carte"><h2>Plan de financement du projet</h2>
+  <p class="aide">Tableau <strong>emplois / ressources</strong> : ce que coûte le projet (investissements, frais d'établissement, besoin en fonds de roulement de démarrage…) et comment il est financé (apports, comptes courants, subventions, emprunts, crédit-bail…). Les totaux, les parts et l'équilibre sont <strong>calculés par le programme</strong>. Le tableau est repris dans le Business Plan (troisième partie) et peut être généré seul (PDF, Word, Excel).</p>
+  <p><button class="btn principal" onclick="proposerPlan()">${vide ? "Pré-remplir depuis les données financières" : "Reprendre depuis les données financières"}</button>
+    <span class="aide">Investissements, BFR de l'année 1, apports et prêts saisis à l'étape « Données financières » ; complétez ensuite.</span></p>
+  <div id="plan-etat"></div>
+  <div class="deux">
+    <div>${liste("Emplois (besoins)", "plan_financement_projet.emplois", [["Libellé", "libelle", "text", 200], ["Catégorie", "categorie", "select", 140, CAT_EMPLOIS], ["Montant (FCFA)", "montant", "num", 120]], {libelle: "", categorie: "investissement", montant: 0})}</div>
+    <div>${liste("Ressources (financement)", "plan_financement_projet.ressources", [["Libellé", "libelle", "text", 200], ["Nature", "categorie", "select", 150, NAT_RESSOURCES], ["Montant (FCFA)", "montant", "num", 120]], {libelle: "", categorie: "apport", montant: 0})}</div>
+  </div></div>
+  <div class="carte" id="apercu-plan"><p class="attente"><span class="roue"></span>Calcul…</p></div>
+  ${cartePlanGeneration()}`;
+}
+async function proposerPlan() {
+  const fin = attente("plan-etat", "Lecture des données financières…");
+  try {
+    const r = await postJson("/api/befa/plan-financement/proposer", {projection: projectionPourServeur()});
+    fin();
+    if (!r.emplois.length && !r.ressources.length) { erreur("plan-etat", "Aucun investissement, apport ni prêt saisi à l'étape « Données financières »."); return; }
+    const p = D.plan_financement_projet;
+    if ((p.emplois.length || p.ressources.length) && !window.confirm("Remplacer les lignes déjà saisies par celles des données financières ?")) { $("#plan-etat").innerHTML = ""; return; }
+    D.plan_financement_projet = r; sauver(); afficher();
+  } catch (e) { fin(); erreur("plan-etat", e); }
+}
+let minuteurPlan = null;
+function calculerPlan(delai) {
+  clearTimeout(minuteurPlan);
+  minuteurPlan = setTimeout(async () => {
+    try { PLAN_RES = await postJson("/api/befa/plan-financement/calculer", {plan: pourServeur(D.plan_financement_projet), nom: D.entreprise.sigle || D.entreprise.raison_sociale || D.projet.intitule}); }
+    catch (e) { PLAN_RES = {erreur: e.message}; }
+    const el = $("#apercu-plan"); if (el) el.innerHTML = rendrePlan();
+    majNav();
+  }, delai);
+}
+function tableauPlan(lignes) {
+  const part = v => v == null ? "" : (v * 100).toLocaleString("fr-FR", {minimumFractionDigits: 1, maximumFractionDigits: 1}) + " %";
+  return `<div class="defile"><table class="apercu"><thead><tr><th>Rubrique</th><th>Montant (FCFA)</th><th>Part</th></tr></thead><tbody>
+  ${lignes.map(l => `<tr class="${l.style}"><td>${esc(l.libelle)}</td><td>${fr(l.valeurs[0])}</td><td class="part">${part(l.valeurs[1])}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function rendrePlan() {
+  const r = PLAN_RES; if (!r) return "";
+  if (r.erreur) return `<h2>Aperçu</h2><div class="alerte err">${esc(r.erreur)}</div>`;
+  if (!r.total_emplois && !r.total_ressources) return `<h2>Aperçu</h2><p class="aide">Ajoutez des emplois et des ressources, ou pré-remplissez depuis les données financières.</p>`;
+  return `<h2>Aperçu du plan de financement <span class="badge calc">calculé par le programme</span></h2>
+  <p>${r.equilibre ? `<span class="badge calc">Plan équilibré ✓</span>` : `<span class="badge oblig">Plan déséquilibré : écart ${fr(r.ecart)} FCFA</span>`}
+    ${r.parts_groupes.fonds_propres != null ? `<span class="badge">Fonds propres : ${fr(r.parts_groupes.fonds_propres, "pct")}</span>` : ""}
+    ${r.groupes.endettement ? `<span class="badge">Endettement : ${fr(r.parts_groupes.endettement, "pct")}</span>` : ""}
+    ${r.groupes.subventions ? `<span class="badge">Subventions : ${fr(r.parts_groupes.subventions, "pct")}</span>` : ""}</p>
+  ${listeAlertes("À vérifier :", r.alertes)}
+  <div class="deux"><div><h3>Emplois et ressources</h3>${tableauPlan(r.lignes)}</div><div><h3>Structure du financement</h3>${tableauPlan(r.structure)}</div></div>
+  ${r.commentaires.length ? `<h3>Commentaire (repris dans les documents)</h3>${r.commentaires.map(c => `<p class="aide">${esc(c)}</p>`).join("")}` : ""}`;
+}
+function cartePlanGeneration() {
+  if (!peutExporter()) return carteVerrou("Génération du plan de financement");
+  return `<div class="carte"><h2>Générer le plan de financement</h2><p class="aide">Document autonome : Word, PDF et classeur Excel (formules conservées, modifiable). Chaque génération est conservée dans l'historique du dossier.</p>
+  <button class="btn principal" onclick="genererPlan()" ${planEquilibre() ? "" : 'title="Le plan n\'est pas équilibré : il sera généré avec l\'écart signalé."'}>Générer le plan de financement (PDF + Word + Excel)</button>
+  <div id="plan-fichiers">${resultat("plan")}</div></div>`;
+}
+async function genererPlan() {
+  const fin = attente("plan-fichiers", "Mise en page…");
+  try {
+    const r = await postJson("/api/befa/plan-financement/generer", {dossier: corpsServeur(), dossier_id: await idDossier()});
+    fin();
+    memoriser("plan", `<div class="alerte ok">Plan de financement produit${r.version ? " — version conservée sur le serveur" : ""}.</div>
+      <p>${r.pdf ? `<a class="btn principal" href="${r.pdf}" target="_blank" rel="noopener">Télécharger le PDF</a> ` : ""}<a class="btn" href="${r.docx}">Word</a> <a class="btn" href="${r.xlsx}">Excel</a></p>${listeAlertes("À noter :", r.alertes)}`);
+  } catch (e) { fin(); erreur("plan-fichiers", e); }
+}
+function carteVerrou(quoi) {
+  return `<div class="carte"><div class="verrou"><span class="icone" aria-hidden="true">🔒</span><div><h2 style="margin-bottom:6px">${esc(quoi)}</h2>
+  <p class="aide" style="margin:0">La génération et l'export des documents sont réservés au <strong>Directeur des opérations</strong> et à la <strong>Direction générale</strong>. Pour ce dossier, demandez-leur l'autorisation d'export : ils l'accordent dans l'administration (onglet « Dossiers et accès »).</p></div></div></div>`;
+}
+
+// ---------------------------------------------------------------- 8. redaction
 const AVEC_PUCES = ["presentation_activite", "besoin_financement", "impact_besoin", "contexte_mondial", "contexte_africain", "contexte_national", "contexte_zone", "analyse_demande", "analyse_prix", "concurrence_directe", "concurrence_nationale", "opportunite_concurrentielle"];
 function ecrireRedaction(el) {
   const [type, i, champ_] = el.dataset.p.split(".");
@@ -915,7 +1016,7 @@ async function lancerRedaction() {
   } catch (e) { erreur("red-etat", e); } finally { fin(); }
 }
 
-// ---------------------------------------------------------------- 8. generation
+// ---------------------------------------------------------------- 9. generation
 function etapeGeneration() {
   const verifs = [
     [!!D.variante, "Type de dossier choisi", true],
@@ -927,14 +1028,18 @@ function etapeGeneration() {
     [!startup() || !D.bilan_ouverture || D.bilan_ouverture_valide, "Bilan d'ouverture prévisionnel validé", false],
     [PROJ_RES ? !PROJ_RES.erreurs.length : D.projection.produits.length > 0, "Données financières complètes", false],
   ];
-  const facultatifs = [[(D.trends_faits || []).length > 0, "Données Google Trends"], [!!RED, "Rédaction IA relue"], [!!D.identite_visuelle.logo, "Logo de l'entreprise"]];
+  const facultatifs = [[(D.trends_faits || []).length > 0, "Données Google Trends"], [planEquilibre(), "Plan de financement (emplois / ressources) équilibré"], [!!RED, "Rédaction IA relue"], [!!D.identite_visuelle.logo, "Logo de l'entreprise"]];
   const bloquant = verifs.filter(v => v[2]).some(v => !v[0]);
+  if (!peutExporter()) return `<div class="carte"><h2>État du dossier</h2>
+  <ul style="list-style:none;padding:0">${verifs.map(([ok, l]) => `<li>${ok ? "✅" : "⚠️"} ${esc(l)}</li>`).join("")}
+  ${facultatifs.map(([ok, l]) => `<li>${ok ? "✅" : "○"} ${esc(l)} <span class="badge">facultatif</span></li>`).join("")}</ul></div>
+  ${carteVerrou("Génération des documents")}${carteVersions()}`;
   return `<div class="carte"><h2>Business Plan</h2>
   <ul style="list-style:none;padding:0">${verifs.map(([ok, l]) => `<li>${ok ? "✅" : "⚠️"} ${esc(l)}</li>`).join("")}
   ${facultatifs.map(([ok, l]) => `<li>${ok ? "✅" : "○"} ${esc(l)} <span class="badge">facultatif</span></li>`).join("")}</ul>
   <button class="btn principal" onclick="generer()" ${bloquant ? "disabled" : ""}>Générer le Business Plan (PDF + Word)</button>
   <div id="gen-etat">${resultat("bp")}</div></div>
-  ${carteCourriers()}${carteAutresDocuments()}${carteVersions()}`;
+  ${carteCourriers()}${carteAutresDocuments()}${carteLivrables()}${carteVersions()}`;
 }
 async function generer() {
   const fin = attente("gen-etat", "Mise en page et conversion PDF (15 à 40 s)…");
@@ -956,7 +1061,7 @@ async function generer() {
 
 // Derniers resultats de generation : restent affiches quand la page est redessinee (session en cours)
 const RESULTATS = {};
-const IDS_RESULTAT = {bp: "gen-etat", courriers: "courriers-fichiers", document: "doc-fichiers"};
+const IDS_RESULTAT = {bp: "gen-etat", courriers: "courriers-fichiers", document: "doc-fichiers", plan: "plan-fichiers"};
 function memoriser(cle, html) { RESULTATS[cle] = html; const el = document.getElementById(IDS_RESULTAT[cle]); if (el) el.innerHTML = html; }
 function resultat(cle) { return RESULTATS[cle] || ""; }
 
@@ -992,7 +1097,7 @@ async function preparerCourriers() {
   if (!(D._banques_choisies || []).length) { erreur("courriers-etat", "Sélectionnez au moins une banque."); return; }
   const fin = attente("courriers-etat", "Préparation des courriers…");
   try {
-    const r = await postJson("/api/befa/courriers/preparer", {dossier: corpsServeur(), banques: D._banques_choisies});
+    const r = await postJson("/api/befa/courriers/preparer", {dossier: corpsServeur(), banques: D._banques_choisies, dossier_id: await idDossier()});
     D._courriers = r.courriers; delete RESULTATS.courriers; sauver(); afficher();
     document.getElementById("courriers").scrollIntoView();
   } catch (e) { fin(); erreur("courriers-etat", e); }
@@ -1016,11 +1121,11 @@ function carteAutresDocuments() {
   let h = `<div class="carte" id="autres"><h2>Autres documents à générer</h2>
   <p class="aide">Contrats, actes, lettres et documents de pilotage pré-remplis avec les informations du dossier. Les informations manquantes sont signalées « [À compléter] » ; les documents juridiques sont des <strong>projets à faire valider par un professionnel</strong> avant signature. La liste est gérée dans l'<a href="/admin.html" target="_blank" rel="noopener">administration</a>.</p>
   <div class="grille"><div class="champ large"><label for="modele-doc">AUTRES DOCUMENTS À GÉNÉRER</label><select id="modele-doc"><option value="">— Choisir un document —</option>
-    ${cats.map(c => `<optgroup label="${esc(c)}">${REF.modeles.filter(m => m.categorie === c).map(m => `<option value="${esc(m.id)}" ${doc && doc.modele_id === m.id ? "selected" : ""}>${esc(m.titre)}${m.juridique ? " (projet juridique)" : ""}</option>`).join("")}</optgroup>`).join("")}</select></div>
+    ${cats.map(c => `<optgroup label="${esc(c)}">${REF.modeles.filter(m => m.categorie === c).map(m => `<option value="${esc(m.id)}" ${doc && doc.modele_id === m.id ? "selected" : ""}>${esc(m.titre)}${m.juridique ? " (projet juridique)" : ""}${m.exemple ? " — modèle BEFA joint" : ""}</option>`).join("")}</optgroup>`).join("")}</select></div>
     <div class="champ large"><label for="precisions-doc">Précisions (facultatif)</label><textarea id="precisions-doc" rows="2" placeholder="Ex. : contrat avec la société X pour la maintenance de la foreuse, durée 12 mois…"></textarea></div></div>
   <p><button class="btn principal" onclick="preparerDocument()">GÉNÉRER</button></p><div id="doc-etat"></div>`;
   if (doc) {
-    h += `<h3>${esc(doc.titre)} <span class="badge ia">rédigé par l'IA</span></h3><div class="alerte ${doc.juridique ? "att" : "info"}">${esc(doc.avertissement)}</div>
+    h += `<h3>${esc(doc.titre)} <span class="badge ia">rédigé par l'IA</span>${doc.inspire_de ? ` <span class="badge calc" title="Structure, clauses et style repris du modèle joint dans l'administration">inspiré du modèle « ${esc(doc.inspire_de)} »</span>` : ""}</h3><div class="alerte ${doc.juridique ? "att" : "info"}">${esc(doc.avertissement)}</div>
     ${(doc.informations_manquantes || []).length ? `<div class="alerte att"><strong>Informations à compléter :</strong> ${doc.informations_manquantes.map(esc).join(" ; ")}</div>` : ""}
     <div class="grille">${champ("Titre", "_document.titre", {large: true})}</div>
     ${doc.sections.map((s, i) => `<div class="section-red">${champ("Intitulé de la section", `_document.sections.${i}.titre`)}${champ("", `_document.sections.${i}.paragraphes`, {type: "paras", rows: Math.min(14, 3 + s.paragraphes.join(" ").length / 120 | 0)})}
@@ -1035,7 +1140,7 @@ async function preparerDocument() {
   const fin = attente("doc-etat", "Rédaction du document par l'IA (30 à 120 s selon sa longueur)…");
   try {
     delete RESULTATS.document;
-    D._document = await postJson("/api/befa/documents/preparer", {dossier: corpsServeur(), modele_id: id, precisions: $("#precisions-doc").value});
+    D._document = await postJson("/api/befa/documents/preparer", {dossier: corpsServeur(), modele_id: id, precisions: $("#precisions-doc").value, dossier_id: await idDossier()});
     sauver(); afficher(); document.getElementById("autres").scrollIntoView();
   } catch (e) { fin(); erreur("doc-etat", e); }
 }
@@ -1049,13 +1154,36 @@ async function genererDocument() {
   } catch (e) { fin(); erreur("doc-fichiers", e); }
 }
 
+// --- livrables finaux (direction)
+function carteLivrables() {
+  if (!(MOI && MOI.direction)) return "";
+  return `<div class="carte" id="livrables"><h2>Livrables</h2><p class="aide">Importez les livrables finaux remis au client (Business Plan signé, contrat définitif, accord de financement…). Ils sont conservés dans l'historique du dossier, à côté des documents générés. <span class="badge">Directeur des opérations / Direction générale</span></p>
+  <div class="depot"><div class="grille"><div class="champ"><label for="livrable-titre">Intitulé</label><input id="livrable-titre" placeholder="Ex. : Business Plan final signé"></div>
+    <div class="champ"><label for="livrable-fichiers">Fichiers</label><input type="file" id="livrable-fichiers" multiple></div></div>
+    <p><button class="btn principal" onclick="importerLivrables()">Importer les livrables</button></p><div id="livrables-etat"></div></div></div>`;
+}
+async function importerLivrables() {
+  const fichiers = [...$("#livrable-fichiers").files];
+  if (!fichiers.length) { erreur("livrables-etat", "Choisissez au moins un fichier."); return; }
+  const fin = attente("livrables-etat", "Envoi…");
+  try {
+    const id = await idDossier(); if (!id) throw new Error("Dossier non enregistré sur le serveur.");
+    await sauverServeur();
+    const fd = new FormData(); for (const f of fichiers) fd.append("fichiers", f); fd.append("titre", $("#livrable-titre").value);
+    const r = await api(`/api/befa/dossiers/${id}/livrables`, {method: "POST", body: fd});
+    fin(); $("#livrables-etat").innerHTML = `<div class="alerte ok">${r.fichiers.length} fichier(s) importé(s).</div>`; $("#livrable-fichiers").value = ""; majVersions();
+  } catch (e) { fin(); erreur("livrables-etat", e); }
+}
+
 // --- versions conservees
-function carteVersions() { setTimeout(majVersions, 0); return `<div class="carte"><h2>Historique du dossier</h2><p class="aide">Chaque génération et chaque document importé sont conservés sur le serveur : retrouvez ici les versions précédentes.</p><div id="versions">…</div></div>`; }
+function carteVersions() { setTimeout(majVersions, 0); return `<div class="carte"><h2>Historique du dossier</h2><p class="aide">Chaque génération, chaque livrable et chaque document importé sont conservés sur le serveur : retrouvez ici les versions précédentes.${peutExporter() ? "" : " Le téléchargement est réservé aux utilisateurs autorisés à exporter ce dossier."}</p><div id="versions">…</div></div>`; }
 async function majVersions() {
   const el = $("#versions"); if (!el || !D._id) { if (el) el.innerHTML = `<p class="aide">Aucune version enregistrée.</p>`; return; }
   try {
     const r = await api(`/api/befa/dossiers/${D._id}/versions`);
-    el.innerHTML = (r.versions.length ? `<table class="liste"><thead><tr><th>Date</th><th>Type</th><th>Fichiers</th></tr></thead><tbody>${r.versions.map(v => `<tr><td>${esc((v.cree_le || "").replace("T", " "))}</td><td>${esc(v.type || "")}</td><td>${v.fichiers.map(f => `<a href="/api/befa/dossiers/${D._id}/versions/${esc(v.version)}/${encodeURIComponent(f)}">${esc(f)}</a>`).join("<br>")}</td></tr>`).join("")}</tbody></table>` : `<p class="aide">Aucun document généré pour l'instant.</p>`)
+    const lien = (v, f) => peutExporter() ? `<a href="/api/befa/dossiers/${D._id}/versions/${esc(v.version)}/${encodeURIComponent(f)}">${esc(f)}</a>` : esc(f);
+    const TYPES = {business_plan: "Business Plan", courriers: "Demandes de financement", plan_financement: "Plan de financement", livrable: "Livrable"};
+    el.innerHTML = (r.versions.length ? `<table class="liste"><thead><tr><th>Date</th><th>Type</th><th>Par</th><th>Fichiers</th></tr></thead><tbody>${r.versions.map(v => `<tr><td>${esc((v.cree_le || "").replace("T", " "))}</td><td>${esc(TYPES[v.type] || v.titre || v.type || "")}${v.type === "livrable" && v.titre ? `<br><span class="aide">${esc(v.titre)}</span>` : ""}</td><td>${esc(v.par || "")}</td><td>${v.fichiers.map(f => lien(v, f)).join("<br>")}</td></tr>`).join("")}</tbody></table>` : `<p class="aide">Aucun document généré pour l'instant.</p>`)
       + (r.sources.length ? `<p class="aide">${r.sources.length} document(s) source(s) conservé(s) avec leur extraction.</p>` : "");
   } catch (_) { el.innerHTML = `<p class="aide">Historique indisponible.</p>`; }
 }
@@ -1063,8 +1191,14 @@ async function majVersions() {
 // ======================================================================
 // En-tete : exemples, dossiers du serveur, ouverture / export
 // ======================================================================
+async function majDroits() {
+  if (!D._id) { DROITS = {voir: true, exporter: !!(MOI && MOI.direction), direction: !!(MOI && MOI.direction)}; return; }
+  try { DROITS = await api(`/api/befa/dossiers/${D._id}/droits`); }
+  catch (_) { DROITS = {voir: false, exporter: false, direction: !!(MOI && MOI.direction)}; }
+}
 async function demarrer(dossier, red = null) {
-  D = dossier; RED = red; TRENDS_RES = LIASSE_RES = PROJ_RES = OUVERTURE_RES = null; normaliser();
+  D = dossier; RED = red; TRENDS_RES = LIASSE_RES = PROJ_RES = OUVERTURE_RES = PLAN_RES = null; normaliser();
+  await majDroits();
   if ((D._trends_csv || []).length) { try { await analyserTrends(D._trends_csv); } catch (_) {} }
   UI.etape = 0; sauver(); afficher(); listerDossiersServeur();
 }
@@ -1086,6 +1220,7 @@ $("#dossiers-serveur").addEventListener("change", async e => {
 });
 $("#nouveau").addEventListener("click", () => { if (window.confirm("Commencer un nouveau dossier ? Le dossier en cours reste enregistré sur le serveur (menu « Dossiers enregistrés »).")) demarrer(dossierVide()); });
 $("#enregistrer").addEventListener("click", () => {
+  if (!peutExporter()) { alert("Export réservé au Directeur des opérations et à la Direction générale (ou sur autorisation pour ce dossier)."); return; }
   const nom = (D.entreprise.sigle || D.entreprise.raison_sociale || D.projet.intitule || "dossier").replace(/[^\w-]+/g, "_");
   const blob = new Blob([JSON.stringify({...D, _redaction: RED}, null, 1)], {type: "application/json"});
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `dossier_BEFA_${nom}.json`; a.click(); URL.revokeObjectURL(a.href);
@@ -1097,11 +1232,27 @@ $("#fichier-dossier").addEventListener("change", async e => {
   catch (err) { alert("Fichier de dossier illisible : " + err.message); }
 });
 
+$("#deconnexion").addEventListener("click", async () => {
+  await sauverServeur().catch(() => {});
+  try { await fetch("/api/auth/deconnexion", {method: "POST"}); } finally { location.href = "/connexion.html"; }
+});
+
 (async function init() {
+  try { MOI = await api("/api/auth/moi"); } catch (_) { return; }  // non connecte : redirection en cours
+  $("#utilisateur").innerHTML = `<strong>${esc(MOI.nom)}</strong> — ${esc(MOI.libelle_role)}`;
+  $("#lien-admin").classList.toggle("cache", !MOI.direction);
   charger(); normaliser();
+  await majDroits();
+  if (D._id && !DROITS.voir) { D = dossierVide(); RED = null; UI = {etape: 0}; await majDroits(); }  // dossier retire a cet utilisateur
   try { REF = await api("/api/befa/referentiels"); } catch (_) { /* referentiels indisponibles : listes vides */ }
   if (!D.projet.secteur_code && D.projet.secteur) {
     const s = REF.secteurs.find(x => D.projet.secteur.toLowerCase().includes(x.libelle.toLowerCase())); if (s) D.projet.secteur_code = s.code;
+  }
+  const demande = new URLSearchParams(location.search).get("dossier");  // lien « Ouvrir » de l'administration
+  if (demande) {
+    history.replaceState(null, "", "/");
+    try { const s = await api(`/api/befa/dossiers/${encodeURIComponent(demande)}`); const d = s.D || s; d._id = demande; await demarrer(d, s.RED || null); return; }
+    catch (e) { alert("Dossier inaccessible : " + e.message); }
   }
   if ((D._trends_csv || []).length) analyserTrends(D._trends_csv).then(() => { if (UI.etape === 4) afficher(); }).catch(() => {});
   afficher(); listerDossiersServeur();

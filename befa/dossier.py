@@ -14,6 +14,7 @@ Les deux suivent le plan du modele de reference "Dossier de credit O'IVOIRE".
 from dataclasses import asdict, dataclass, field, fields
 from typing import Dict, List, Optional
 
+from .emplois_ressources import PlanEmploisRessources
 from .historique import AnalyseHistorique, BilanCondense, CompteResultatCondense
 from .projection import ProjectionInput
 
@@ -182,6 +183,8 @@ class DossierBEFA:
     compte_exploitation_importe: Optional[TableauImporte] = None
     plan_tresorerie: Optional[TableauImporte] = None
     identite_visuelle: IdentiteVisuelle = field(default_factory=IdentiteVisuelle)
+    # Plan de financement du projet (tableau emplois / ressources, etape « Plan de financement »)
+    plan_financement_projet: Optional[PlanEmploisRessources] = None
 
     @property
     def startup(self) -> bool:
@@ -259,4 +262,6 @@ class DossierBEFA:
         for cle in ("compte_exploitation_importe", "plan_tresorerie"):
             k[cle] = TableauImporte.from_dict(d[cle]) if d.get(cle) else None
         k["identite_visuelle"] = _construire(IdentiteVisuelle, d.get("identite_visuelle"))
+        k["plan_financement_projet"] = (PlanEmploisRessources.from_dict(d["plan_financement_projet"])
+                                        if d.get("plan_financement_projet") else None)
         return DossierBEFA(**k)

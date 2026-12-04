@@ -1,45 +1,24 @@
 """
 Controle d'acces a l'application (cahier des charges 10.5).
 
-Si la variable d'environnement BEFA_MOT_DE_PASSE est definie (fichier .env),
-toutes les pages et routes exigent une authentification HTTP « Basic »
-(identifiant BEFA_UTILISATEUR, « befa » par defaut) : le navigateur affiche
-sa fenetre de connexion. Sans mot de passe configure, l'acces reste libre
-(poste local du consultant) et un avertissement est journalise.
+Depuis la gestion des roles (Analyste, Directeur des operations, Direction generale),
+chaque utilisateur se connecte avec son propre compte : cf. backend/auth.py
+(sessions, routes) et befa/utilisateurs.py (comptes, mots de passe haches).
+
+L'ancien couple BEFA_UTILISATEUR / BEFA_MOT_DE_PASSE du fichier .env, s'il est defini,
+sert uniquement a creer le premier compte Direction generale (une seule fois).
 
 En production, placer l'application derriere HTTPS (proxy inverse) pour que
-le mot de passe et les documents ne circulent jamais en clair.
+les mots de passe, la session et les documents ne circulent jamais en clair.
 """
-import base64
 import logging
-import os
-import secrets
 
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import Response
 
-LIBRES = ("/api/health",)
+from backend.auth import Authentification
+from befa import utilisateurs
+
 journal = logging.getLogger("befa.securite")
-
-
-class AccesProtege(BaseHTTPMiddleware):
-    async def dispatch(self, request, call_next):
-        mot_de_passe = os.environ.get("BEFA_MOT_DE_PASSE", "")
-        if not mot_de_passe or request.url.path in LIBRES:
-            return await call_next(request)
-        utilisateur = os.environ.get("BEFA_UTILISATEUR", "befa")
-        entete = request.headers.get("authorization", "")
-        if entete.lower().startswith("basic "):
-            try:
-                u, _, m = base64.b64decode(entete[6:]).decode("utf-8").partition(":")
-            except (ValueError, UnicodeDecodeError):
-                u, m = "", ""
-            if secrets.compare_digest(u, utilisateur) and secrets.compare_digest(m, mot_de_passe):
-                reponse = await call_next(request)
-                reponse.headers.setdefault("Cache-Control", "no-store")
-                return reponse
-        return Response("Authentification requise.", status_code=401,
-                        headers={"WWW-Authenticate": 'Basic realm="BEFA Consulting", charset="UTF-8"'})
 
 
 class PagesFraiches(BaseHTTPMiddleware):
@@ -54,6 +33,11 @@ class PagesFraiches(BaseHTTPMiddleware):
 
 def installer(app):
     app.add_middleware(PagesFraiches)
-    app.add_middleware(AccesProtege)
-    if not os.environ.get("BEFA_MOT_DE_PASSE"):
-        journal.warning("BEFA_MOT_DE_PASSE non défini : application accessible sans authentification.")
+    app.add_middleware(Authentification)
+    try:
+        if utilisateurs.initialiser_depuis_env():
+            journal.warning("Compte Direction générale créé depuis le fichier .env.")
+        elif utilisateurs.aucun_compte():
+            journal.warning("Aucun compte utilisateur : créez le compte Direction générale sur la page de connexion.")
+    except OSError as e:  # dossier de donnees inaccessible : signale, n'empeche pas le demarrage
+        journal.error("Comptes utilisateurs illisibles : %s", e)
